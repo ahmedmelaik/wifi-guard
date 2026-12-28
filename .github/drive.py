@@ -175,6 +175,9 @@ shell("input", "keyevent", "4")
 wait("Made by MKTaps")
 tap("mktaps.com")
 time.sleep(3)
-if "mktaps.com" not in shell("dumpsys", "activity", "activities"):
+# The browser shows its own welcome page first, so the request to open the site is read from the log.
+opened = [line for line in shell("logcat", "-d", "-s", "ActivityTaskManager:I").splitlines() if "VIEW" in line]
+if not any("https://mktaps.com" in line for line in opened):
+    print(opened)
     fail("the website did not open")
 step("privacy page and website link")
