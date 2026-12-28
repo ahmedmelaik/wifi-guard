@@ -90,19 +90,18 @@ class NetworkScanner(private val sockets: SocketProvider) {
             if (ReachabilityProbe.silenceIsMeaningful(sweep.count { it.second == Reach.ABSENT }, hosts.size)) {
                 // Pings restart the address lookups that silence is judged by, so wait for them to end.
                 // Then a device has to stay silent on both ports, or empty addresses would be counted.
-                ping.join()
-                coroutineScope {
-                    sweep.filter { it.second == Reach.SILENT && it.first !in present }.forEach { (ip, _) ->
-                        launch(sweepPool) {
-                            val isThere = listOf(CONFIRM_PORT, SWEEP_PORT).all { port ->
-                                val again = probe(ip, port, ReachabilityProbe.SWEEP_TIMEOUT_MS)
-                                again == Reach.ANSWERED || again == Reach.SILENT
-                            }
-                            if (isThere) found(ip, scope)
-                        }
-                    }
-                }
+                // The last check waits longer and runs after the rest, because on a busy phone
+                // "no route to host" can arrive late.
+                val quiet = sweep.filter { it.second == Reach.SILENT && it.first !in present }.map { it.first }
+                val stillQuiet = staysPresent(quiet, CONFIRM_PORT, ReachabilityProbe.SWEEP_TIMEOUT_MS)
+                staysPresent(stillQuiet, SWEEP_PORT, ReachabilityProbe.LAST_TIMEOUT_MS).forEach { found(it, scope) }
             }
+        }
+
+        /** The addresses that did not turn out to be empty. */
+        private suspend fun staysPresent(ips: List<String>, port: Int, timeoutMs: Int): List<String> = coroutineScope {
+            ips.map { ip -> async(sweepPool) { ip.takeIf { probe(it, port, timeoutMs).let { r -> r == Reach.ANSWERED || r == Reach.SILENT } } } }
+                .awaitAll().filterNotNull()
         }
 
         private val identified = ConcurrentHashMap.newKeySet<String>()
