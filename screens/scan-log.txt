@@ -1,0 +1,3 @@
+--------- beginning of main
+12-28 13:05:20.271  3272  3272 I WifiGuard: devices=4 answered=2 silent=26 absent=225 failed=0 ping=3 listed=null problem=null
+12-28 13:07:28.566  6825  6825 I WifiGuard: devices=4 answered=2 silent=34 absent=217 failed=0 ping=3 listed=1 problem=null

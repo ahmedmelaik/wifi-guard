@@ -1,0 +1,24 @@
+
+com.melaik.wifiguard.ScreensTest:......
+
+Time: 22.944
+
+OK (6 tests)
+
+
+
+com.melaik.wifiguard.ScreensTest:......
+
+Time: 22.69
+
+OK (6 tests)
+
+
+
+com.melaik.wifiguard.ScreensTest:......
+
+Time: 23.958
+
+OK (6 tests)
+
+

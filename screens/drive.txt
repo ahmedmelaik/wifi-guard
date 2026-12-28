@@ -1,0 +1,17 @@
+devices: ['Connected · 10.0.2.2', 'This phone · 10.0.2.16', 'Connected · 10.0.2.3', 'Connected · 10.0.2.15']
+ok: scan lists the devices
+ok: a wrong password is explained
+ok: one tap blocks after signing in
+ok: unblock
+ok: the second block needs no password
+ok: sign-in and block list survive a restart
+ok: the router's list decides who is connected
+tool: Data by app ['30 days', 'Google', '77 MB', 'Wi-Fi 77 MB, mobile 0 B', 'Gboard', '35 MB', 'Wi-Fi 35 MB, mobile 0 B', 'Google Services Framework']
+tool: Signal strength ['Excellent', 'Walk around with the phone. The closer the number is to 0, t', 'Back', 'Signal strength']
+speed: ['Download', '–', 'Upload', '–', 'Delay', '–', 'The test could not reach the server. Check your internet and try again.', 'Test again']
+tool: Speed test ['–', 'Upload', '–', 'Delay', '–', 'The test could not reach the server. Check your internet and', 'Test again', 'Uses up to about 85 MB of your data. The test runs against C']
+tool: Security check ['This network has no password. Anyone nearby can join it. Set', 'DNS', 'DNS lookups are not encrypted, so the network can see which ', 'VPN', 'No VPN is on.', 'Back', 'Security check']
+tool: Channels ['You are on a good channel (6)', 'Channel 1', '0', 'Channel 6', '0', 'Channel 11', '0', 'Back']
+tool: Network details ['Provider', 'Amazon.com, Inc.', 'ASN', 'AS16509', 'Country', '🇺🇸 United States', 'Region', 'Oregon']
+ok: every tool opens
+ok: privacy page and website link
