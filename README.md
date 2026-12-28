@@ -39,7 +39,9 @@ Nothing else leaves your network. The full privacy policy is in the app, at the 
 
 Android does not let apps read the list of MAC addresses on the network, so the app tries to connect to every address. A device answers, refuses, or stays silent; an empty address fails with "no route to host". Names come from mDNS, UPnP, NetBIOS and the router's DNS.
 
-Only devices that answered are counted. An address that stays silent is listed apart as "Not sure". A device that misses one scan stays in the list, and leaves after missing two in a row.
+A stray reply is not enough: a device has to announce itself, run a service, or answer twice in one scan. When you are signed in to the router, its own list of connected devices decides. OpenWrt is the exception, because it only gives a list of address leases. The list is used only when this phone is in it.
+
+Whatever is not certain is listed apart and not counted: silent addresses, devices that stopped answering (they leave after two scans), and devices the router does not list.
 
 Limits: a sleeping phone can be missed, guest networks hide devices from each other, and some devices do not share a name. MAC addresses are only known for devices that report them, mostly Windows PCs.
 

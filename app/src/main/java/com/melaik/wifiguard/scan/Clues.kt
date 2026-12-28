@@ -9,6 +9,7 @@ internal data class Clues(
     val model: String? = null,
     val services: Set<String> = emptySet(),
     val openPorts: Set<Int> = emptySet(),
+    val evidence: Set<Evidence> = emptySet(),
 ) {
     fun bestName(ip: String): String? = listOf(announcedName, hostName, netBios?.name, upnp?.name)
         .firstNotNullOfOrNull { cleanName(it, ip) }
@@ -25,6 +26,7 @@ internal data class Clues(
             ownName = name != null && cleanName(announcedName, ip) != null,
             hostName = cleanName(hostName, ip),
             features = features(),
+            evidence = evidence,
         )
     }
 
@@ -53,7 +55,14 @@ internal data class Clues(
         }
     }
 
+    /** A stray ping reply or refused connection can come from the router. These cannot. */
+    val isProof: Boolean get() = Evidence.ANNOUNCED in evidence || Evidence.SERVICE in evidence
+
     companion object {
+        /** A device as the router lists it. */
+        fun fromRouter(ip: String, name: String?, mac: String): Device =
+            Clues(hostName = name, evidence = setOf(Evidence.ROUTER)).toDevice(ip).copy(mac = mac)
+
         private const val CAST_PORT = 8009
 
         /** Ports that tell kinds of device apart. */

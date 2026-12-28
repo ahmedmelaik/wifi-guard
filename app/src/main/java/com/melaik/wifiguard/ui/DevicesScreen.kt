@@ -68,6 +68,7 @@ import com.melaik.wifiguard.router.BlockedDevice
 import com.melaik.wifiguard.router.RouterState
 import com.melaik.wifiguard.scan.Device
 import com.melaik.wifiguard.scan.DeviceKind
+import com.melaik.wifiguard.scan.Evidence
 import com.melaik.wifiguard.scan.Presence
 
 /** What the device list can ask for. Kept together, so previews and tests can leave it out. */
@@ -75,6 +76,7 @@ class DeviceActions(
     val scanAgain: () -> Unit = {},
     val openWifiSettings: () -> Unit = {},
     val openRouter: (String) -> Unit = {},
+    val signIn: () -> Unit = {},
     val block: (Device) -> Unit = {},
     val unblock: (BlockedDevice) -> Unit = {},
 )
@@ -113,10 +115,10 @@ internal fun NoWifi(onOpenWifiSettings: () -> Unit) {
 @Composable
 private fun DeviceList(state: UiState.Devices, router: RouterState, actions: DeviceActions) {
     var openIp by rememberSaveable { mutableStateOf<String?>(null) }
-    val (unsure, sure) = state.devices.partition { it.presence == Presence.UNSURE }
+    val (sure, others) = state.devices.partition { it.presence == Presence.ANSWERED }
 
     LazyColumn(Modifier.fillMaxSize().widthIn(max = 640.dp).padding(horizontal = 16.dp)) {
-        item(key = "summary") { Summary(state, actions.scanAgain) }
+        item(key = "summary") { Summary(state, canAskRouter = router.address != null && !router.signedIn, actions) }
         items(sure, key = { it.ip }) { device ->
             DeviceRow(device, router, actions, Modifier.animateItem()) { openIp = device.ip }
         }
@@ -125,8 +127,8 @@ private fun DeviceList(state: UiState.Devices, router: RouterState, actions: Dev
                 NobodyFound(state)
             }
         }
-        if (unsure.isNotEmpty()) {
-            item(key = "unsure") {
+        if (others.isNotEmpty()) {
+            item(key = "others") {
                 SectionTitle(stringResource(R.string.unsure_title))
                 Text(
                     stringResource(R.string.unsure_body),
@@ -135,7 +137,7 @@ private fun DeviceList(state: UiState.Devices, router: RouterState, actions: Dev
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
-            items(unsure, key = { it.ip }) { device ->
+            items(others, key = { it.ip }) { device ->
                 DeviceRow(device, router, actions, Modifier.animateItem()) { openIp = device.ip }
             }
         }
@@ -178,7 +180,7 @@ private fun NobodyFound(state: UiState.Devices) {
 }
 
 @Composable
-private fun Summary(state: UiState.Devices, onScanAgain: () -> Unit) {
+private fun Summary(state: UiState.Devices, canAskRouter: Boolean, actions: DeviceActions) {
     val count = state.count
     Column(Modifier.fillMaxWidth().padding(top = 24.dp, bottom = 16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         SignalMap(count, state.scanning, Modifier.fillMaxWidth().height(170.dp))
@@ -193,12 +195,17 @@ private fun Summary(state: UiState.Devices, onScanAgain: () -> Unit) {
                     Text(stringResource(R.string.scanning), color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             } else {
-                OutlinedButton(onScanAgain) {
+                OutlinedButton(actions.scanAgain) {
                     Icon(painterResource(R.drawable.ic_refresh), null, Modifier.size(18.dp))
                     Spacer(Modifier.width(8.dp))
                     Text(stringResource(R.string.scan_again))
                 }
             }
+        }
+        if (state.fromRouter && !state.scanning) {
+            Text(stringResource(R.string.from_router), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary)
+        } else if (canAskRouter) {
+            TextButton(actions.signIn) { Text(stringResource(R.string.exact_count), textAlign = TextAlign.Center) }
         }
     }
 }
@@ -234,9 +241,9 @@ private fun DeviceRow(
             )
         }
         if (router.address != null && !device.isRouter && !device.isThisPhone) {
-            if (blocked == null) {
+            if (blocked == null && device.presence == Presence.ANSWERED) {
                 BusyButton(stringResource(R.string.block_short), device.ip in router.busy, MaterialTheme.colorScheme.error) { actions.block(device) }
-            } else {
+            } else if (blocked != null) {
                 BusyButton(stringResource(R.string.unblock), blocked.mac in router.busy, MaterialTheme.colorScheme.primary) { actions.unblock(blocked) }
             }
         }
@@ -320,9 +327,12 @@ private fun DeviceSheet(
                 device.model?.let { Detail(R.string.detail_model, it) }
                 device.hostName?.takeIf { it != device.name }?.let { Detail(R.string.detail_host, it, latin = true) }
                 if (device.features.isNotEmpty()) Detail(R.string.detail_features, device.features.joinToString("\n"), latin = true)
+                if (device.evidence.isNotEmpty()) {
+                    Detail(R.string.detail_evidence, device.evidence.sorted().map { stringResource(it.label) }.joinToString("\n"))
+                }
                 Spacer(Modifier.height(24.dp))
                 when {
-                    routerIp == null || device.isThisPhone -> Unit
+                    routerIp == null || device.isThisPhone || device.presence != Presence.ANSWERED -> Unit
                     device.isRouter -> OutlinedButton({ onOpenRouter(routerIp) }, Modifier.fillMaxWidth()) {
                         Text(stringResource(R.string.open_router))
                     }
@@ -398,9 +408,19 @@ private fun subtitle(device: Device): String = when {
     device.isThisPhone -> stringResource(R.string.device_this_phone)
     device.presence == Presence.MISSED -> stringResource(R.string.missed)
     device.presence == Presence.UNSURE -> stringResource(R.string.no_answer)
+    device.presence == Presence.UNLISTED -> stringResource(R.string.unlisted)
     device.name != null && device.kind != DeviceKind.UNKNOWN -> stringResource(device.kind.label)
     else -> listOfNotNull(device.manufacturer, device.model).joinToString(" ").ifEmpty { stringResource(R.string.connected) }
 }
+
+private val Evidence.label: Int
+    @StringRes get() = when (this) {
+        Evidence.PING -> R.string.evidence_ping
+        Evidence.REPLY -> R.string.evidence_reply
+        Evidence.SERVICE -> R.string.evidence_service
+        Evidence.ANNOUNCED -> R.string.evidence_announced
+        Evidence.ROUTER -> R.string.evidence_router
+    }
 
 private val DeviceKind.label: Int
     @StringRes get() = when (this) {

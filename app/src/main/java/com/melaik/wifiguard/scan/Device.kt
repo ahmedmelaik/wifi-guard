@@ -3,7 +3,7 @@ package com.melaik.wifiguard.scan
 enum class DeviceKind { ROUTER, PHONE, COMPUTER, TV, SPEAKER, PRINTER, CAMERA, CONSOLE, SMART_HOME, UNKNOWN }
 
 enum class Presence {
-    /** It answered during the last scan. */
+    /** It answered during the last scan, or the router lists it as connected. Only these are counted. */
     ANSWERED,
 
     /** It answered earlier, but not in the last scan. Phones do this while they sleep. */
@@ -14,6 +14,26 @@ enum class Presence {
      * that ignores strangers or nobody at all, so it is shown apart and never counted.
      */
     UNSURE,
+
+    /** Something answered at this address, but the router does not list it as connected. */
+    UNLISTED,
+}
+
+/** What showed that a device is there. */
+enum class Evidence {
+    PING,
+
+    /** It accepted or refused a connection. */
+    REPLY,
+
+    /** It runs a service that only a device has. */
+    SERVICE,
+
+    /** It announced itself to the network. */
+    ANNOUNCED,
+
+    /** The router lists it as connected. */
+    ROUTER,
 }
 
 /** One thing connected to the Wi-Fi network. Anything we could not learn is null. */
@@ -31,6 +51,7 @@ data class Device(
     /** Brand names of what it supports, such as Google Cast. */
     val features: List<String> = emptyList(),
     val presence: Presence = Presence.ANSWERED,
+    val evidence: Set<Evidence> = emptySet(),
     val isRouter: Boolean = false,
     val isThisPhone: Boolean = false,
 )

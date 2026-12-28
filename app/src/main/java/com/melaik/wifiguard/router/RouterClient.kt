@@ -42,6 +42,9 @@ abstract class RouterClient(protected val http: RouterHttp) {
 
     abstract fun devices(): List<RouterDevice>
 
+    /** False when [devices] can also hold devices that have left. */
+    open val listsOnlyConnected = true
+
     /** Blocked MAC addresses, with a name where the router keeps one. */
     abstract fun blocked(): Map<String, String?>
 

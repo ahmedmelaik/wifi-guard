@@ -40,6 +40,7 @@ import com.melaik.wifiguard.router.RouterProblem
 import com.melaik.wifiguard.router.RouterState
 import com.melaik.wifiguard.scan.Device
 import com.melaik.wifiguard.scan.DeviceKind
+import com.melaik.wifiguard.scan.Evidence
 import com.melaik.wifiguard.scan.Presence
 import com.melaik.wifiguard.scan.ScanReport
 import com.melaik.wifiguard.ui.ChannelList
@@ -75,7 +76,7 @@ class ScreensTest {
             Device("192.168.1.12", "Pixel 8", DeviceKind.PHONE, isThisPhone = true),
             Device("192.168.1.15", "Mona-iPhone", DeviceKind.PHONE),
             Device("192.168.1.20", "OFFICE-PC", DeviceKind.COMPUTER, mac = "A1:B2:C3:D4:E5:F6"),
-            Device("192.168.1.31", "Salon TV", DeviceKind.TV, "LG", "C3", hostName = "lgwebostv", features = listOf("Google Cast", "AirPlay")),
+            Device("192.168.1.31", "Salon TV", DeviceKind.TV, "LG", "C3", hostName = "lgwebostv", features = listOf("Google Cast", "AirPlay"), evidence = setOf(Evidence.PING, Evidence.ANNOUNCED)),
             Device("192.168.1.40", "Sara-iPad", DeviceKind.PHONE, presence = Presence.MISSED),
             Device("192.168.1.57", presence = Presence.UNSURE),
         ),
@@ -97,14 +98,14 @@ class ScreensTest {
     fun deviceListDetailsAndBlock() {
         var opened: String? = null
         var blocked: String? = null
-        show { DevicesScreen(sample, signedIn, DeviceActions(openRouter = { opened = it }, block = { blocked = it.ip })) }
+        show { DevicesScreen(sample.copy(fromRouter = true), signedIn, DeviceActions(openRouter = { opened = it }, block = { blocked = it.ip })) }
         picture("list")
-        // The router and this phone cannot be blocked.
-        compose.onAllNodesWithText(text(R.string.block_short)).assertCountEquals(4)
+        // The router, this phone and devices that are not connected cannot be blocked.
+        compose.onAllNodesWithText(text(R.string.block_short)).assertCountEquals(3)
         compose.onAllNodesWithText(text(R.string.block_short))[0].performClick()
         compose.runOnIdle { assertEquals("192.168.1.15", blocked) }
-        // The address that never answered is listed apart, further down, and not counted.
-        assertEquals(5, sample.count)
+        // The address that never answered is listed apart, further down, and not counted, and neither is the one that sleeps.
+        assertEquals(4, sample.count)
         compose.onNode(hasScrollToNodeAction()).performScrollToNode(hasText("192.168.1.57", substring = true))
         compose.onNodeWithText(text(R.string.unsure_title)).assertExists()
         picture("unsure")

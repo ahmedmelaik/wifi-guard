@@ -82,6 +82,9 @@ time.sleep(1)
 picture("scanning")
 wait("Scan again", 90)
 time.sleep(2)
+# Brings the last row out from behind the bottom bar.
+shell("input", "swipe", "500", "1500", "500", "1100", "300")
+time.sleep(1)
 seen = [n[0] for n in nodes()]
 print("devices:", [s for s in seen if "10.0.2." in s])
 picture("devices")
@@ -92,6 +95,8 @@ step("scan lists the devices")
 
 
 def block_guest():
+    shell("input", "swipe", "500", "1500", "500", "1100", "300")
+    time.sleep(1)
     guest = next(n for n in nodes() if re.search(r"10\.0\.2\.15(\D|$)", n[0]))
     button = min((n for n in nodes() if n[0] == "Block"), key=lambda n: abs(n[2] - guest[2]))
     shell("input", "tap", str(button[1]), str(button[2]))
@@ -141,6 +146,13 @@ wait("^Unblock$")
 wait("02:00:00:00:00:15")
 picture("router")
 step("sign-in and block list survive a restart")
+shell("input", "tap", str(size[0] // 2), str(size[1] - 200))
+wait("Checked with your router", 90)
+picture("from-router")
+scroll()
+if not wait("^Not in the router's list · 10.0.2.3"):
+    fail("the unlisted device is not apart")
+step("the router's list decides who is connected")
 shell("input", "tap", str(size[0] // 6), str(size[1] - 200))
 time.sleep(1)
 scroll()

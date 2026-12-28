@@ -15,6 +15,7 @@ import com.melaik.wifiguard.router.BlockedDevice
 import com.melaik.wifiguard.router.KeystoreRouterStore
 import com.melaik.wifiguard.router.RouterControl
 import com.melaik.wifiguard.router.RouterHttp
+import com.melaik.wifiguard.scan.Clues
 import com.melaik.wifiguard.scan.Device
 import com.melaik.wifiguard.scan.NetworkScanner
 import com.melaik.wifiguard.scan.Presence
@@ -49,9 +50,11 @@ sealed interface UiState {
         val routerIp: String?,
         val report: ScanReport,
         val vpnOn: Boolean = false,
+        /** The devices were checked against the router's own list. */
+        val fromRouter: Boolean = false,
     ) : UiState {
-        /** How many devices are on the Wi-Fi, without the router and without addresses that never answered. */
-        val count: Int get() = devices.count { !it.isRouter && it.presence != Presence.UNSURE }
+        /** How many devices are on the Wi-Fi, without the router and whatever is not certain. */
+        val count: Int get() = devices.count { !it.isRouter && it.presence == Presence.ANSWERED }
     }
 }
 
@@ -101,7 +104,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun signIn(user: String, password: String, thenBlock: Device?) {
         viewModelScope.launch {
-            if (router.signIn(user, password) && thenBlock != null) router.block(thenBlock.ip, thenBlock.name)
+            if (!router.signIn(user, password)) return@launch
+            if (thenBlock != null) router.block(thenBlock.ip, thenBlock.name) else scanAgain()
         }
     }
 
@@ -145,6 +149,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun isVpnOn(): Boolean = isVpnOn(getApplication())
 
+    private suspend fun routerList(ownIp: String): List<Device>? = router.connectedDevices(ownIp)?.mapNotNull { device ->
+        device.ip?.let { Clues.fromRouter(it, device.name, device.mac) }
+    }
+
     private fun scan(wifi: WifiConnection): Flow<UiState> {
         val vpnOn = isVpnOn()
         if (rosterFor != wifi.network to wifi.target) {
@@ -152,17 +160,20 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             roster = Roster()
         }
         val devices = roster
-        return NetworkScanner(wifi.sockets).scan(wifi.target).map {
+        return NetworkScanner(wifi.sockets).scan(wifi.target, devices.known).map {
+            // The router knows best who is connected, so ask it when the user has signed in.
+            val listed = if (it.finished) routerList(wifi.target.ownIp) else null
             // Counts only, so a log shows why a scan came back empty without naming devices.
             if (it.finished) {
                 val r = it.report
                 Log.i(
                     "WifiGuard",
-                    "devices=${it.devices.size} answered=${r.answered} silent=${r.silent} absent=${r.absent} failed=${r.failed} ping=${r.pinged}",
+                    "devices=${it.devices.size} answered=${r.answered} silent=${r.silent} absent=${r.absent} failed=${r.failed} ping=${r.pinged} listed=${listed?.size}",
                 )
             }
             UiState.Devices(
-                devices = devices.update(it),
+                devices = devices.update(it, listed),
+                fromRouter = listed != null,
                 progress = if (it.total == 0) 1f else it.checked.toFloat() / it.total,
                 scanning = !it.finished,
                 routerIp = wifi.target.gatewayIp,

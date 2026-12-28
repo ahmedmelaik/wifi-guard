@@ -12,12 +12,11 @@ import java.nio.ByteBuffer
 
 /** Pings a whole network through one socket. Android allows this without root. */
 internal object Pinger {
-    private const val ROUNDS = 5
     private const val ROUND_MS = 3_000L
     private const val ECHO_REPLY = 0
     private const val TIME_LIMIT_MS = 2_000
 
-    fun ping(network: Network, ips: List<String>, onReply: (String) -> Unit) {
+    fun ping(network: Network, ips: List<String>, rounds: Int, onReply: (String) -> Unit) {
         try {
             val fd = Os.socket(OsConstants.AF_INET, OsConstants.SOCK_DGRAM, OsConstants.IPPROTO_ICMP)
             try {
@@ -39,7 +38,7 @@ internal object Pinger {
                     }
                 }
 
-                repeat(ROUNDS) { round ->
+                repeat(rounds) { round ->
                     val end = System.nanoTime() + ROUND_MS * 1_000_000L
                     for (address in addresses) {
                         try {

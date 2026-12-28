@@ -40,7 +40,7 @@ data class WifiConnection(val network: Network, val target: ScanTarget, val deta
                 return socket
             }
 
-            override fun ping(ips: List<String>, onReply: (String) -> Unit) = Pinger.ping(network, ips, onReply)
+            override fun ping(ips: List<String>, rounds: Int, onReply: (String) -> Unit) = Pinger.ping(network, ips, rounds, onReply)
         }
 }
 

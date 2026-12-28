@@ -7,7 +7,10 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 PASSWORD = "test-pass"
 SALT = "SALT"
 SESSION = "a" * 32
-DEVICES = [{"mac_address": "02:00:00:00:00:15", "ip_address": "10.0.2.15", "hostname": "guest-phone"}]
+DEVICES = [
+    {"mac_address": "02:00:00:00:00:15", "ip_address": "10.0.2.15", "hostname": "guest-phone"},
+    {"mac_address": "02:00:00:00:00:16", "ip_address": "10.0.2.16", "hostname": "test-phone"},
+]
 sections = {n: {"ssid": "Home", "macfilter": "disable", "denymaclist": []} for n in ("main_2g", "main_5g")}
 
 

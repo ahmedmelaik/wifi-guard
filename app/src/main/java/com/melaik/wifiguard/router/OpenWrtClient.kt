@@ -20,6 +20,9 @@ class OpenWrtClient(http: RouterHttp) : RouterClient(http) {
         session = answer?.text("ubus_rpc_session") ?: fail(RouterProblem.WRONG_PASSWORD)
     }
 
+    // Leases outlive the devices they were given to.
+    override val listsOnlyConnected = false
+
     override fun devices(): List<RouterDevice> =
         call("luci-rpc", "getDHCPLeases")?.optJSONArray("dhcp_leases")?.objects().orEmpty().mapNotNull {
             val mac = it.text("macaddr")?.uppercase() ?: return@mapNotNull null

@@ -29,18 +29,19 @@ interface SocketProvider {
     fun tcp(): Socket
     fun udp(): DatagramSocket
 
-    /** Pings the addresses for a few rounds and reports each one that replies. */
-    fun ping(ips: List<String>, onReply: (String) -> Unit)
+    /** Pings the addresses and reports each one that replies. A round takes about 3 seconds. */
+    fun ping(ips: List<String>, rounds: Int, onReply: (String) -> Unit)
 }
 
 /** Finds the devices on the local network and reports them as they turn up. */
 class NetworkScanner(private val sockets: SocketProvider) {
 
-    fun scan(target: ScanTarget): Flow<ScanProgress> = channelFlow {
-        Run(target, channel).execute()
+    /** Addresses in [known] had a device before, so they get a second chance to answer. */
+    fun scan(target: ScanTarget, known: Set<String> = emptySet()): Flow<ScanProgress> = channelFlow {
+        Run(target, known, channel).execute()
     }.buffer(Channel.CONFLATED).flowOn(Dispatchers.IO)
 
-    private inner class Run(private val target: ScanTarget, private val out: SendChannel<ScanProgress>) {
+    private inner class Run(private val target: ScanTarget, private val known: Set<String>, private val out: SendChannel<ScanProgress>) {
         private val clues = ConcurrentHashMap<String, Clues>()
         private val present = ConcurrentHashMap.newKeySet<String>()
         private val unsure = ConcurrentHashMap.newKeySet<String>()
@@ -68,7 +69,7 @@ class NetworkScanner(private val sockets: SocketProvider) {
             scope.launch { scope.listenSsdp() }
             val ping = scope.launch {
                 try {
-                    sockets.ping(hosts) { ip -> if (ip in hostSet && pinged.add(ip)) found(ip, scope) }
+                    sockets.ping(hosts, PING_ROUNDS) { ip -> if (ip in hostSet && pinged.add(ip)) found(ip, scope, Evidence.PING) }
                 } catch (_: IOException) {
                     // Ping is not allowed on every phone. The other methods carry on.
                 }
@@ -82,7 +83,7 @@ class NetworkScanner(private val sockets: SocketProvider) {
                         val reach = probe(ip, SWEEP_PORT, ReachabilityProbe.SWEEP_TIMEOUT_MS)
                         reaches[ip] = reach
                         checked.incrementAndGet()
-                        if (reach == Reach.ANSWERED) found(ip, scope) else publish(finished = false)
+                        if (reach == Reach.ANSWERED) found(ip, scope, Evidence.REPLY) else publish(finished = false)
                         ip to reach
                     }
                 }.awaitAll()
@@ -97,7 +98,7 @@ class NetworkScanner(private val sockets: SocketProvider) {
                         launch(sweepPool) {
                             val again = listOf(CONFIRM_PORT, SWEEP_PORT).map { probe(ip, it, ReachabilityProbe.SWEEP_TIMEOUT_MS) }
                             when {
-                                Reach.ANSWERED in again -> found(ip, scope)
+                                Reach.ANSWERED in again -> found(ip, scope, Evidence.REPLY)
                                 // Silence alone does not prove that anything is there.
                                 again.all { it == Reach.SILENT } -> {
                                     unsure += ip
@@ -108,13 +109,50 @@ class NetworkScanner(private val sockets: SocketProvider) {
                     }
                 }
             }
+            ping.join()
+            checkAgain(scope)
+        }
+
+        /** One stray reply is not enough to count a device: without proof it has to answer a second time. */
+        private suspend fun checkAgain(scope: CoroutineScope) {
+            fun doubtful() = present.filter { it != target.ownIp && it != target.gatewayIp && clues[it]?.isProof != true }
+            val asked = (doubtful() + known.filter { it in hostSet && it !in present }).distinct()
+            if (asked.isEmpty()) return
+            val again = ConcurrentHashMap.newKeySet<String>()
+            coroutineScope {
+                launch {
+                    try {
+                        sockets.ping(asked, CHECK_ROUNDS) { ip ->
+                            if (ip in asked && again.add(ip)) found(ip, scope, Evidence.PING)
+                        }
+                    } catch (_: IOException) {
+                        // As above, the other checks carry on.
+                    }
+                }
+                asked.forEach { ip ->
+                    launch(sweepPool) {
+                        val answered = CHECK_PORTS.any { probe(ip, it, CHECK_TIMEOUT_MS) == Reach.ANSWERED }
+                        if (answered && again.add(ip)) found(ip, scope, Evidence.REPLY)
+                    }
+                }
+            }
+            (doubtful() - again).forEach { ip ->
+                present -= ip
+                unsure += ip
+            }
         }
 
         private val identified = ConcurrentHashMap.newKeySet<String>()
 
-        private fun found(ip: String, scope: CoroutineScope) {
+        private fun found(ip: String, scope: CoroutineScope, evidence: Evidence) {
+            learn(ip) { it.copy(evidence = it.evidence + evidence) }
             if (present.add(ip)) scope.launch { identify(ip) }
             publish(finished = false)
+        }
+
+        private fun proven(ip: String) {
+            learn(ip) { it.copy(evidence = it.evidence + Evidence.SERVICE) }
+            present += ip
         }
 
         private fun learn(ip: String, change: (Clues) -> Clues) {
@@ -126,7 +164,7 @@ class NetworkScanner(private val sockets: SocketProvider) {
                 val presence = if (ip in present) Presence.ANSWERED else Presence.UNSURE
                 val device = (clues[ip] ?: Clues()).toDevice(ip).copy(presence = presence)
                 when (ip) {
-                    target.ownIp -> device.copy(name = target.ownName, kind = DeviceKind.PHONE, isThisPhone = true)
+                    target.ownIp -> device.copy(name = target.ownName, ownName = true, kind = DeviceKind.PHONE, isThisPhone = true)
                     target.gatewayIp -> device.copy(kind = DeviceKind.ROUTER, isRouter = true)
                     else -> device
                 }
@@ -172,20 +210,20 @@ class NetworkScanner(private val sockets: SocketProvider) {
                     // The device's own answer beats the router's, which can be an old lease.
                     name?.let { own ->
                         learn(ip) { it.copy(hostName = own) }
-                        present += ip
+                        proven(ip)
                     }
                 }
                 launch {
                     ask(ip, NetBios.PORT, NetBios.query()) { data, size -> NetBios.parse(data, size) }
                         ?.let { info ->
                             learn(ip) { it.copy(netBios = info) }
-                            present += ip
+                            proven(ip)
                         }
                 }
                 launch {
                     val open = Clues.HINT_PORTS.map { port -> async { port.takeIf { isPortOpen(ip, it) } } }.awaitAll().filterNotNull()
                     learn(ip) { it.copy(openPorts = open.toSet()) }
-                    if (open.isNotEmpty()) present += ip
+                    if (open.isNotEmpty()) proven(ip)
                 }
             }
             publish(finished = false)
@@ -254,14 +292,14 @@ class NetworkScanner(private val sockets: SocketProvider) {
             multicast(MDNS_GROUP, MDNS_PORT, queries) { sender, data, size ->
                 val records = DnsMessage.parse(data, size)
                 learn(sender) { it.withMdns(records) }
-                found(sender, this)
+                found(sender, this, Evidence.ANNOUNCED)
             }
         }
 
         private fun CoroutineScope.listenSsdp() {
             val seen = mutableSetOf<String>()
             multicast(Ssdp.GROUP, Ssdp.PORT, listOf(Ssdp.search)) { sender, data, size ->
-                found(sender, this)
+                found(sender, this, Evidence.ANNOUNCED)
                 val location = Ssdp.location(String(data, 0, size))
                 if (location != null && seen.add(location) && seen.size <= MAX_DESCRIPTIONS) {
                     launch {
@@ -286,6 +324,10 @@ class NetworkScanner(private val sockets: SocketProvider) {
         const val SWEEP_THREADS = 100
         const val SWEEP_PORT = 80
         const val CONFIRM_PORT = 443
+        const val PING_ROUNDS = 5
+        const val CHECK_ROUNDS = 2
+        const val CHECK_TIMEOUT_MS = 2_500
+        val CHECK_PORTS = listOf(SWEEP_PORT, 62078)
         const val HINT_TIMEOUT_MS = 1_000
         const val ASK_TIMEOUT_MS = 1_200
         const val LISTEN_ROUNDS = 3

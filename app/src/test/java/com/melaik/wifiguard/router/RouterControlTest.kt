@@ -54,6 +54,18 @@ class RouterControlTest {
     }
 
     @Test
+    fun theRouterIsOnlyAskedForItsListAfterSigningIn() = runBlocking {
+        control.useRouter("192.168.1.1", "Home")
+        assertEquals(null, control.connectedDevices("192.168.1.5"))
+        assertTrue(asked.isEmpty())
+        control.useRouter(null, null)
+        save("Home")
+        control.useRouter("192.168.1.1", "Home")
+        assertEquals(null, control.connectedDevices("192.168.1.5"))
+        assertTrue(asked.isNotEmpty() && control.state.value.signedIn && control.state.value.problem == null)
+    }
+
+    @Test
     fun aRouterThatIsAwayIsReportedAndTheSignInIsKept() = runBlocking {
         save("Home")
         control.useRouter("192.168.1.1", "Home")

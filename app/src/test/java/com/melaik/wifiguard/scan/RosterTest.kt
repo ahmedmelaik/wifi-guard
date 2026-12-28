@@ -9,8 +9,8 @@ class RosterTest {
     private val tv = Device("192.168.1.9", "Salon", DeviceKind.TV, ownName = true, model = "Chromecast")
     private val phone = Device("192.168.1.20", "Mona-iPhone", DeviceKind.PHONE)
 
-    private fun scan(vararg devices: Device, finished: Boolean = true) =
-        roster.update(ScanProgress(devices.toList(), 1, 1, finished, ScanReport("", 0, 0, 0, 0, 0)))
+    private fun scan(vararg devices: Device, finished: Boolean = true, listed: List<Device>? = null) =
+        roster.update(ScanProgress(devices.toList(), 1, 1, finished, ScanReport("", 0, 0, 0, 0, 0)), listed)
 
     private fun List<Device>.summary() = map { it.ip.substringAfterLast('.') to it.presence }
 
@@ -31,11 +31,35 @@ class RosterTest {
     }
 
     @Test
-    fun unsureAddressesComeAndGoButKnownDevicesStay() {
+    fun unsureAddressesDoNotCountEvenWhenTheyAnsweredBefore() {
         val quiet = Device("192.168.1.113", presence = Presence.UNSURE)
         assertEquals(Presence.UNSURE, scan(router, tv, quiet).last().presence)
         assertEquals(2, scan(router, tv).size)
-        assertEquals(Presence.ANSWERED, scan(router, tv.copy(presence = Presence.UNSURE)).last().presence)
+        assertEquals(Presence.MISSED, scan(router, tv.copy(presence = Presence.UNSURE)).last().presence)
+        assertEquals(Presence.UNSURE, scan(router, tv.copy(presence = Presence.UNSURE)).last().presence)
+    }
+
+    @Test
+    fun aNewAddressWaitsForTheEndOfALaterScan() {
+        scan(router, tv)
+        assertEquals(2, scan(router, tv, phone, finished = false).size)
+        assertEquals(3, scan(router, tv, phone).size)
+    }
+
+    @Test
+    fun theRoutersListDecides() {
+        val me = Device("192.168.1.50", "My phone", ownName = true, isThisPhone = true)
+        val stray = Device("192.168.1.113")
+        scan(router, me, tv, phone, stray)
+        val listed = listOf(Clues.fromRouter("192.168.1.50", "razr", "A1:00:00:00:00:01"), Clues.fromRouter("192.168.1.9", "ross", "A1:00:00:00:00:02"),
+            Clues.fromRouter("192.168.1.31", "HONOR-MagicPad2", "A1:00:00:00:00:03"))
+        val shown = scan(router, me, tv, stray, listed = listed)
+        val connected = shown.filter { it.presence == Presence.ANSWERED }
+        assertEquals(listOf("1", "50", "9", "31"), connected.map { it.ip.substringAfterLast('.') })
+        assertEquals(listOf(null, "My phone", "Salon", "HONOR-MagicPad2"), connected.map { it.name })
+        assertEquals("A1:00:00:00:00:02", connected[2].mac)
+        assertEquals(setOf(Presence.MISSED), (shown - connected.toSet()).map { it.presence }.toSet())
+        assertEquals(Presence.UNLISTED, scan(router, me, tv, stray, listed = listed).last().presence)
     }
 
     @Test

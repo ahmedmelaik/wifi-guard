@@ -1,35 +1,56 @@
 package com.melaik.wifiguard.scan
 
 /**
- * Remembers the devices of one network from scan to scan, so the count does not jump.
- * A sleeping phone can miss a whole scan, so a device leaves only after missing two in a row.
+ * Remembers the devices of one network from scan to scan, so the list does not start over each time.
+ * Only [Presence.ANSWERED] devices count as connected; the rest are shown apart.
  */
 class Roster {
     private class Entry(val device: Device, val misses: Int)
 
     private val entries = mutableMapOf<String, Entry>()
+    private var others = emptyList<Device>()
+    private var scannedOnce = false
 
-    /** Takes in the state of a running or finished scan and returns the devices to show. */
-    fun update(progress: ScanProgress): List<Device> {
-        val now = progress.devices.associateBy { it.ip }
-        for ((ip, device) in now) {
-            if (device.presence == Presence.ANSWERED) entries[ip] = Entry(merge(entries[ip]?.device, device), 0)
-        }
+    val known: Set<String> get() = entries.keys.toSet()
+
+    /**
+     * Takes in the state of a running or finished scan and returns the devices to show.
+     * [listed] is what the router says is connected. When it is known, it decides.
+     */
+    fun update(progress: ScanProgress, listed: List<Device>? = null): List<Device> {
+        val found = progress.devices.associateBy { it.ip }
         if (progress.finished) {
-            for ((ip, entry) in entries.toList()) {
-                // An unsure address that answered before is most likely the same device, ignoring us this time.
-                if (ip in now) continue
-                if (entry.misses + 1 >= LEAVES_AFTER) {
-                    entries -= ip
-                } else {
-                    entries[ip] = Entry(entry.device.copy(presence = Presence.MISSED), entry.misses + 1)
+            settle(found, listed?.associateBy { it.ip })
+            scannedOnce = true
+        } else {
+            for ((ip, device) in found) {
+                // After the first scan, a new address waits for the end of the scan, where stray replies are sorted out.
+                if (device.presence == Presence.ANSWERED && (ip in entries || !scannedOnce)) {
+                    entries[ip] = Entry(merge(entries[ip]?.device, device), 0)
                 }
             }
         }
-        return (entries.values.map { it.device } + now.values.filter { it.ip !in entries }).sortedWith(NetworkScanner.DEVICE_ORDER)
+        return (entries.values.map { it.device } + others.filter { it.ip !in entries }).sortedWith(NetworkScanner.DEVICE_ORDER)
     }
 
-    /** Keeps what an earlier scan learned, unless another device has the address now. */
+    private fun settle(found: Map<String, Device>, listed: Map<String, Device>?) {
+        val connected = found.values
+            .filter { it.presence == Presence.ANSWERED && (listed == null || it.ip in listed || it.isRouter || it.isThisPhone) }
+            .associateBy { it.ip } + listed.orEmpty().mapValues { (ip, device) -> merge(found[ip], device) }
+        for ((ip, device) in connected) entries[ip] = Entry(merge(entries[ip]?.device, device), 0)
+        for ((ip, entry) in entries.toList()) {
+            if (ip in connected) continue
+            if (entry.misses + 1 >= LEAVES_AFTER) {
+                entries -= ip
+            } else {
+                entries[ip] = Entry(entry.device.copy(presence = Presence.MISSED), entry.misses + 1)
+            }
+        }
+        others = found.values.filter { it.ip !in connected }
+            .map { if (it.presence == Presence.ANSWERED) it.copy(presence = Presence.UNLISTED) else it }
+    }
+
+    /** Keeps what was learned before, unless another device has the address now. */
     private fun merge(old: Device?, new: Device): Device {
         if (old == null || (old.mac != null && new.mac != null && old.mac != new.mac)) return new
         val keepName = new.name == null || (old.ownName && !new.ownName)
@@ -42,6 +63,9 @@ class Roster {
             mac = new.mac ?: old.mac,
             hostName = new.hostName ?: old.hostName,
             features = (old.features + new.features).distinct(),
+            evidence = old.evidence + new.evidence,
+            isRouter = old.isRouter || new.isRouter,
+            isThisPhone = old.isThisPhone || new.isThisPhone,
         )
     }
 

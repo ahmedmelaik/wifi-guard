@@ -169,6 +169,7 @@ fun WifiGuardApp(viewModel: MainViewModel) {
                         scanAgain = viewModel::scanAgain,
                         openWifiSettings = { context.open(Intent(Settings.ACTION_WIFI_SETTINGS)) },
                         openRouter = context::openRouter,
+                        signIn = { tab = Tab.ROUTER },
                         block = { if (router.signedIn) viewModel.block(it) else waiting = it },
                         unblock = viewModel::unblock,
                     ),

@@ -101,6 +101,20 @@ class RouterControl(private val store: RouterStore, private val http: (String) -
         BlockedDevice(mac, name).also { device -> mutableState.update { it.copy(blockedByIp = it.blockedByIp + (ip to device)) } }
     }
 
+    /** The devices the router says are connected, or null when it cannot be asked or its list cannot be trusted. */
+    suspend fun connectedDevices(ownIp: String): List<RouterDevice>? {
+        val address = mutableState.value.takeIf { it.signedIn }?.address ?: return null
+        var devices: List<RouterDevice>? = null
+        val problem = attempt {
+            val router = connected(address)
+            // This phone is connected, so a list without it is not the list of connected devices.
+            if (router.listsOnlyConnected) devices = router.devices().takeIf { list -> list.any { it.ip == ownIp } }
+        }
+        // Trying a wrong password again on every scan could lock the router.
+        if (problem == RouterProblem.WRONG_PASSWORD) mutableState.update { if (it.address == address) it.copy(signedIn = false) else it }
+        return devices
+    }
+
     suspend fun unblock(device: BlockedDevice) = change(device.mac) { router ->
         router.setBlocked(device.mac, device.name, false)
         null
