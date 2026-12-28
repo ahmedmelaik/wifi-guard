@@ -17,6 +17,7 @@ import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.channels.SendChannel
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.buffer
@@ -48,6 +49,9 @@ class NetworkScanner(private val sockets: SocketProvider) {
         private val hosts = Ipv4.hosts(target.ownIp, target.prefixLength).filter { it != target.ownIp }
         private val hostSet = hosts.toSet()
         private val checked = AtomicInteger()
+
+        @Volatile
+        private var problem: String? = null
         private val reaches = ConcurrentHashMap<String, Reach>()
         private val pinged = ConcurrentHashMap.newKeySet<String>()
         private val network = "${target.ownIp}/${target.prefixLength}"
@@ -76,25 +80,31 @@ class NetworkScanner(private val sockets: SocketProvider) {
             }
             target.gatewayIp?.let { scope.launch { identify(it) } }
 
-            val sweep = coroutineScope {
-                hosts.map { ip ->
+            suspend fun sweep(ips: List<String>) = coroutineScope {
+                ips.map { ip ->
                     async(sweepPool) {
                         ensureActive()
                         val reach = probe(ip, SWEEP_PORT, ReachabilityProbe.SWEEP_TIMEOUT_MS)
                         reaches[ip] = reach
-                        checked.incrementAndGet()
+                        if (checked.get() < hosts.size) checked.incrementAndGet()
                         if (reach == Reach.ANSWERED) found(ip, scope, Evidence.REPLY) else publish(finished = false)
-                        ip to reach
                     }
                 }.awaitAll()
             }
+            sweep(hosts)
+            // Right after Wi-Fi connects the phone can refuse to send anything, which says nothing about the devices.
+            val failed = hosts.filter { reaches[it] == Reach.UNKNOWN }
+            if (failed.isNotEmpty()) {
+                delay(RETRY_PAUSE_MS)
+                sweep(failed)
+            }
 
-            if (ReachabilityProbe.silenceIsMeaningful(sweep.count { it.second == Reach.ABSENT }, hosts.size)) {
+            if (ReachabilityProbe.silenceIsMeaningful(hosts.count { reaches[it] == Reach.ABSENT }, hosts.size)) {
                 // Pings restart the address lookups that silence is judged by, so wait for them to end.
                 // Then a device has to stay silent on both ports, or empty addresses would be counted.
                 ping.join()
                 coroutineScope {
-                    sweep.filter { it.second == Reach.SILENT && it.first !in present }.forEach { (ip, _) ->
+                    hosts.filter { reaches[it] == Reach.SILENT && it !in present }.forEach { ip ->
                         launch(sweepPool) {
                             val again = listOf(CONFIRM_PORT, SWEEP_PORT).map { probe(ip, it, ReachabilityProbe.SWEEP_TIMEOUT_MS) }
                             when {
@@ -177,13 +187,15 @@ class NetworkScanner(private val sockets: SocketProvider) {
                 absent = counts[Reach.ABSENT] ?: 0,
                 failed = counts[Reach.UNKNOWN] ?: 0,
                 pinged = pinged.size,
+                problem = problem,
             )
             out.trySend(ScanProgress(devices, checked.get(), hosts.size, finished, report))
         }
 
         private fun probe(ip: String, port: Int, timeoutMs: Int): Reach = try {
-            ReachabilityProbe.check(sockets.tcp(), ip, port, timeoutMs)
-        } catch (_: IOException) {
+            ReachabilityProbe.check(sockets.tcp(), ip, port, timeoutMs) { problem = ReachabilityProbe.code(it) }
+        } catch (e: IOException) {
+            problem = ReachabilityProbe.code(e)
             Reach.UNKNOWN
         }
 
@@ -327,6 +339,7 @@ class NetworkScanner(private val sockets: SocketProvider) {
         const val PING_ROUNDS = 5
         const val CHECK_ROUNDS = 2
         const val CHECK_TIMEOUT_MS = 2_500
+        const val RETRY_PAUSE_MS = 3_000L
         val CHECK_PORTS = listOf(SWEEP_PORT, 62078)
         const val HINT_TIMEOUT_MS = 1_000
         const val ASK_TIMEOUT_MS = 1_200

@@ -27,12 +27,19 @@ internal enum class Reach {
 internal object ReachabilityProbe {
     const val SWEEP_TIMEOUT_MS = 5_000
 
-    fun check(socket: Socket, ip: String, port: Int, timeoutMs: Int): Reach = try {
+    fun check(socket: Socket, ip: String, port: Int, timeoutMs: Int, onUnknown: (IOException) -> Unit = {}): Reach = try {
         socket.use { it.connect(InetSocketAddress(ip, port), timeoutMs) }
         Reach.ANSWERED
     } catch (e: IOException) {
-        classify(e)
+        classify(e).also { if (it == Reach.UNKNOWN) onUnknown(e) }
     }
+
+    /** The system's code for an error, such as ENONET. The full message would hold addresses. */
+    fun code(error: IOException): String =
+        generateSequence<Throwable>(error) { it.cause }.take(5).firstNotNullOfOrNull { CODE.find(it.message.orEmpty())?.value }
+            ?: error.javaClass.simpleName
+
+    private val CODE = Regex("\\bE[A-Z]{3,}\\b")
 
     fun classify(error: IOException): Reach {
         val text = generateSequence<Throwable>(error) { it.cause }.take(5).joinToString { it.message.orEmpty() }

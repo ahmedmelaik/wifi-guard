@@ -90,4 +90,11 @@ class ScanTest {
         assertEquals("LG", info.manufacturer)
         assertNull(info.model)
     }
+
+    @Test
+    fun errorCodesLeaveOutAddresses() {
+        val error = ConnectException("failed to connect to /192.168.1.9 (port 7): connect failed: ENONET (Machine is not on the network)")
+        assertEquals("ENONET", ReachabilityProbe.code(error))
+        assertEquals("IOException", ReachabilityProbe.code(IOException("192.168.1.9")))
+    }
 }

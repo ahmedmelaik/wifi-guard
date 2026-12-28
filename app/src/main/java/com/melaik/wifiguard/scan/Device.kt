@@ -79,4 +79,6 @@ data class ScanReport(
     val absent: Int,
     val failed: Int,
     val pinged: Int,
+    /** Code of the last connection that failed on the phone's side, for the log. */
+    val problem: String? = null,
 )

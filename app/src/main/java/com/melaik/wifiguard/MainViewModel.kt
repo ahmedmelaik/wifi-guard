@@ -168,7 +168,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 val r = it.report
                 Log.i(
                     "WifiGuard",
-                    "devices=${it.devices.size} answered=${r.answered} silent=${r.silent} absent=${r.absent} failed=${r.failed} ping=${r.pinged} listed=${listed?.size}",
+                    "devices=${it.devices.size} answered=${r.answered} silent=${r.silent} absent=${r.absent} failed=${r.failed} ping=${r.pinged} listed=${listed?.size} problem=${r.problem}",
                 )
             }
             UiState.Devices(
