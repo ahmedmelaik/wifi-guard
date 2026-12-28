@@ -50,6 +50,8 @@ jobs:
           target: google_apis
           profile: pixel_6
           disable-animations: true
+          # One DNS server: the emulator shows each of the machine's own as another device.
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -dns-server 8.8.8.8
           script: bash .github/screens.sh
       - uses: actions/upload-artifact@v4
         if: always()
