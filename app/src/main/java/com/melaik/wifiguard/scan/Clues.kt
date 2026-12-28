@@ -22,8 +22,19 @@ internal data class Clues(
             manufacturer = upnp?.manufacturer,
             model = model ?: upnp?.model,
             mac = netBios?.mac,
+            ownName = name != null && cleanName(announcedName, ip) != null,
+            hostName = cleanName(hostName, ip),
+            features = features(),
         )
     }
+
+    private fun features(): List<String> = listOfNotNull(
+        "Google Cast".takeIf { "_googlecast" in services || CAST_PORT in openPorts },
+        "Android TV".takeIf { "_androidtvremote2" in services },
+        "AirPlay".takeIf { "_airplay" in services || "_raop" in services },
+        "Spotify Connect".takeIf { "_spotify-connect" in services },
+        "HomeKit".takeIf { "_hap" in services },
+    )
 
     private fun guessKind(name: String?): DeviceKind {
         val text = listOfNotNull(name, hostName, model, upnp?.model, upnp?.manufacturer, upnp?.type)
@@ -31,7 +42,7 @@ internal data class Clues(
         WORDS.firstOrNull { (_, words) -> words.any { Regex("(?<![a-z])$it").containsMatchIn(text) } }?.let { return it.first }
         return when {
             services.any { it in setOf("_ipp", "_printer", "_pdl-datastream") } || 9100 in openPorts -> DeviceKind.PRINTER
-            services.any { it in setOf("_googlecast", "_androidtvremote2") } || 8009 in openPorts -> DeviceKind.TV
+            services.any { it in setOf("_googlecast", "_androidtvremote2") } || CAST_PORT in openPorts -> DeviceKind.TV
             62078 in openPorts -> DeviceKind.PHONE
             554 in openPorts -> DeviceKind.CAMERA
             "_hap" in services -> DeviceKind.SMART_HOME
@@ -43,8 +54,10 @@ internal data class Clues(
     }
 
     companion object {
+        private const val CAST_PORT = 8009
+
         /** Ports that tell kinds of device apart. */
-        val HINT_PORTS = listOf(62078, 445, 554, 8009, 9100)
+        val HINT_PORTS = listOf(62078, 445, 554, CAST_PORT, 9100)
 
         // Checked in order, so the more specific words come first.
         private val WORDS = listOf(
@@ -54,7 +67,7 @@ internal data class Clues(
             DeviceKind.TV to listOf(
                 "tv(?![a-z])", "smarttv", "bravia", "chromecast", "roku", "fire ?tv", "appletv", "webos", "mediarenderer",
             ),
-            DeviceKind.SPEAKER to listOf("speaker", "sonos", "homepod", "echo", "nest-?(audio|mini)", "google-home"),
+            DeviceKind.SPEAKER to listOf("speaker", "sonos", "homepod", "echo", "nest[- ]?(audio|mini|hub)", "google[- ]home"),
             DeviceKind.COMPUTER to listOf(
                 "macbook", "imac", "mac-?mini", "laptop", "desktop", "windows", "pc(?![a-z])", "thinkpad", "ubuntu",
             ),

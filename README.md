@@ -39,6 +39,8 @@ Nothing else leaves your network. The full privacy policy is in the app, at the 
 
 Android does not let apps read the list of MAC addresses on the network, so the app tries to connect to every address. A device answers, refuses, or stays silent; an empty address fails with "no route to host". Names come from mDNS, UPnP, NetBIOS and the router's DNS.
 
+Only devices that answered are counted. An address that stays silent is listed apart as "Not sure". A device that misses one scan stays in the list, and leaves after missing two in a row.
+
 Limits: a sleeping phone can be missed, guest networks hide devices from each other, and some devices do not share a name. MAC addresses are only known for devices that report them, mostly Windows PCs.
 
 ## Build

@@ -8,7 +8,7 @@
     <string name="kind_router">الراوتر</string>
     <string name="kind_phone">هاتف أو تابلت</string>
     <string name="kind_computer">كمبيوتر</string>
-    <string name="kind_tv">تلفزيون</string>
+    <string name="kind_tv">تلفزيون أو جهاز بث</string>
     <string name="kind_speaker">سماعة</string>
     <string name="kind_printer">طابعة</string>
     <string name="kind_camera">كاميرا</string>
@@ -177,6 +177,12 @@
     <string name="privacy_details_title">تفاصيل الشبكة</string>
     <string name="privacy_details">عند فتح هذه الصفحة يسأل التطبيق خدمة ipwho.is عن مزود الإنترنت لديك، ويرسل ping إلى 8.8.8.8 التابع لشركة Google. كلاهما يرى عنوان الإنترنت الخاص بك وله سياسة خصوصية خاصة به. المدينة تقدير من هذا العنوان وليست موقعك.</string>
     <string name="try_again">حاول مجددًا</string>
+    <string name="missed">لا يرد الآن</string>
+    <string name="no_answer">لا رد</string>
+    <string name="unsure_title">غير مؤكد</string>
+    <string name="unsure_body">هذه العناوين لم ترد. ربما يوجد جهاز لا يُظهر نفسه، وربما لا يوجد شيء. لا تدخل في العدد.</string>
+    <string name="detail_host">الاسم على الشبكة</string>
+    <string name="detail_features">يدعم</string>
     <plurals name="devices_connected">
         <item quantity="zero">جهاز متصل</item>
         <item quantity="one">جهاز متصل</item>

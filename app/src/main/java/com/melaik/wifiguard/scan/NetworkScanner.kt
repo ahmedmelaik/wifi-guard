@@ -43,6 +43,7 @@ class NetworkScanner(private val sockets: SocketProvider) {
     private inner class Run(private val target: ScanTarget, private val out: SendChannel<ScanProgress>) {
         private val clues = ConcurrentHashMap<String, Clues>()
         private val present = ConcurrentHashMap.newKeySet<String>()
+        private val unsure = ConcurrentHashMap.newKeySet<String>()
         private val hosts = Ipv4.hosts(target.ownIp, target.prefixLength).filter { it != target.ownIp }
         private val hostSet = hosts.toSet()
         private val checked = AtomicInteger()
@@ -94,11 +95,15 @@ class NetworkScanner(private val sockets: SocketProvider) {
                 coroutineScope {
                     sweep.filter { it.second == Reach.SILENT && it.first !in present }.forEach { (ip, _) ->
                         launch(sweepPool) {
-                            val isThere = listOf(CONFIRM_PORT, SWEEP_PORT).all { port ->
-                                val again = probe(ip, port, ReachabilityProbe.SWEEP_TIMEOUT_MS)
-                                again == Reach.ANSWERED || again == Reach.SILENT
+                            val again = listOf(CONFIRM_PORT, SWEEP_PORT).map { probe(ip, it, ReachabilityProbe.SWEEP_TIMEOUT_MS) }
+                            when {
+                                Reach.ANSWERED in again -> found(ip, scope)
+                                // Silence alone does not prove that anything is there.
+                                again.all { it == Reach.SILENT } -> {
+                                    unsure += ip
+                                    scope.launch { identify(ip) }
+                                }
                             }
-                            if (isThere) found(ip, scope)
                         }
                     }
                 }
@@ -117,16 +122,15 @@ class NetworkScanner(private val sockets: SocketProvider) {
         }
 
         private fun publish(finished: Boolean) {
-            val devices = present.map { ip ->
-                val device = (clues[ip] ?: Clues()).toDevice(ip)
+            val devices = (present + unsure).map { ip ->
+                val presence = if (ip in present) Presence.ANSWERED else Presence.UNSURE
+                val device = (clues[ip] ?: Clues()).toDevice(ip).copy(presence = presence)
                 when (ip) {
                     target.ownIp -> device.copy(name = target.ownName, kind = DeviceKind.PHONE, isThisPhone = true)
                     target.gatewayIp -> device.copy(kind = DeviceKind.ROUTER, isRouter = true)
                     else -> device
                 }
-            }.sortedWith(
-                compareByDescending<Device> { it.isRouter }.thenByDescending { it.isThisPhone }.thenBy { Ipv4.sortKey(it.ip) },
-            )
+            }.sortedWith(DEVICE_ORDER)
             val counts = reaches.values.groupingBy { it }.eachCount()
             val report = ScanReport(
                 network = network,
@@ -166,15 +170,22 @@ class NetworkScanner(private val sockets: SocketProvider) {
                 launch {
                     val name = reverseLookup(ip, MDNS_PORT, ip, recursive = false)
                     // The device's own answer beats the router's, which can be an old lease.
-                    name?.let { own -> learn(ip) { it.copy(hostName = own) } }
+                    name?.let { own ->
+                        learn(ip) { it.copy(hostName = own) }
+                        present += ip
+                    }
                 }
                 launch {
                     ask(ip, NetBios.PORT, NetBios.query()) { data, size -> NetBios.parse(data, size) }
-                        ?.let { info -> learn(ip) { it.copy(netBios = info) } }
+                        ?.let { info ->
+                            learn(ip) { it.copy(netBios = info) }
+                            present += ip
+                        }
                 }
                 launch {
                     val open = Clues.HINT_PORTS.map { port -> async { port.takeIf { isPortOpen(ip, it) } } }.awaitAll().filterNotNull()
                     learn(ip) { it.copy(openPorts = open.toSet()) }
+                    if (open.isNotEmpty()) present += ip
                 }
             }
             publish(finished = false)
@@ -270,6 +281,8 @@ class NetworkScanner(private val sockets: SocketProvider) {
     }
 
     internal companion object {
+        val DEVICE_ORDER = compareByDescending<Device> { it.isRouter }.thenByDescending { it.isThisPhone }.thenBy { Ipv4.sortKey(it.ip) }
+
         const val SWEEP_THREADS = 100
         const val SWEEP_PORT = 80
         const val CONFIRM_PORT = 443
@@ -283,7 +296,7 @@ class NetworkScanner(private val sockets: SocketProvider) {
         const val MDNS_GROUP = "224.0.0.251"
 
         /** Services whose instance name is the name the owner gave the device. */
-        private val NAMED_SERVICES = setOf("_airplay", "_companion-link", "_smb", "_ipp", "_printer", "_device-info", "_workstation")
+        private val NAMED_SERVICES = setOf("_airplay", "_companion-link", "_smb", "_ipp", "_printer", "_device-info", "_workstation", "_androidtvremote2")
 
         val MDNS_SERVICES = listOf(
             "_googlecast._tcp", "_airplay._tcp", "_raop._tcp", "_companion-link._tcp", "_androidtvremote2._tcp",

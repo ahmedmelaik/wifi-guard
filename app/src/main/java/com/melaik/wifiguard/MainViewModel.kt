@@ -1,6 +1,7 @@
 package com.melaik.wifiguard
 
 import android.app.Application
+import android.net.Network
 import android.util.Log
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
@@ -16,7 +17,10 @@ import com.melaik.wifiguard.router.RouterControl
 import com.melaik.wifiguard.router.RouterHttp
 import com.melaik.wifiguard.scan.Device
 import com.melaik.wifiguard.scan.NetworkScanner
+import com.melaik.wifiguard.scan.Presence
+import com.melaik.wifiguard.scan.Roster
 import com.melaik.wifiguard.scan.ScanReport
+import com.melaik.wifiguard.scan.ScanTarget
 import java.io.IOException
 import java.net.HttpURLConnection
 import kotlinx.coroutines.Dispatchers
@@ -45,12 +49,17 @@ sealed interface UiState {
         val routerIp: String?,
         val report: ScanReport,
         val vpnOn: Boolean = false,
-    ) : UiState
+    ) : UiState {
+        /** How many devices are on the Wi-Fi, without the router and without addresses that never answered. */
+        val count: Int get() = devices.count { !it.isRouter && it.presence != Presence.UNSURE }
+    }
 }
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val scanNumber = MutableStateFlow(0)
+    private var roster = Roster()
+    private var rosterFor: Pair<Network, ScanTarget>? = null
     val phone = PhoneInfo(application)
     val traffic = AppTraffic(application)
 
@@ -138,6 +147,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     private fun scan(wifi: WifiConnection): Flow<UiState> {
         val vpnOn = isVpnOn()
+        if (rosterFor != wifi.network to wifi.target) {
+            rosterFor = wifi.network to wifi.target
+            roster = Roster()
+        }
+        val devices = roster
         return NetworkScanner(wifi.sockets).scan(wifi.target).map {
             // Counts only, so a log shows why a scan came back empty without naming devices.
             if (it.finished) {
@@ -148,7 +162,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 )
             }
             UiState.Devices(
-                devices = it.devices,
+                devices = devices.update(it),
                 progress = if (it.total == 0) 1f else it.checked.toFloat() / it.total,
                 scanning = !it.finished,
                 routerIp = wifi.target.gatewayIp,

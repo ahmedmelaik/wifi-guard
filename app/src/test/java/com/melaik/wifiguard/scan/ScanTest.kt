@@ -78,6 +78,9 @@ class ScanTest {
         assertEquals(DeviceKind.PHONE, kind(ports = setOf(62078)))
         assertEquals(DeviceKind.PRINTER, kind(ports = setOf(9100)))
         assertEquals(DeviceKind.UNKNOWN, kind("lwip0"))
+        val speaker = Clues(announcedName = "Kitchen", model = "Google Nest Mini", services = setOf("_googlecast")).toDevice("192.168.1.5")
+        assertEquals(DeviceKind.SPEAKER, speaker.kind)
+        assertEquals(listOf("Google Cast"), speaker.features)
     }
 
     @Test

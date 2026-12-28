@@ -8,7 +8,7 @@
     <string name="kind_router">Router</string>
     <string name="kind_phone">Phone or tablet</string>
     <string name="kind_computer">Computer</string>
-    <string name="kind_tv">TV</string>
+    <string name="kind_tv">TV or streaming device</string>
     <string name="kind_speaker">Speaker</string>
     <string name="kind_printer">Printer</string>
     <string name="kind_camera">Camera</string>
@@ -177,6 +177,12 @@
     <string name="privacy_details_title">Network details</string>
     <string name="privacy_details">When you open this page, the app asks ipwho.is who your internet provider is, and pings 8.8.8.8, which belongs to Google. Both see your internet address and have their own privacy policies. The city is a guess from that address, not your location.</string>
     <string name="try_again">Try again</string>
+    <string name="missed">Not answering now</string>
+    <string name="no_answer">No answer</string>
+    <string name="unsure_title">Not sure</string>
+    <string name="unsure_body">These addresses did not answer. A device that hides itself may be there, or nobody. They are not in the count.</string>
+    <string name="detail_host">Network name</string>
+    <string name="detail_features">Supports</string>
     <plurals name="devices_connected">
         <item quantity="one">device connected</item>
         <item quantity="other">devices connected</item>

@@ -37,6 +37,7 @@ import com.melaik.wifiguard.router.RouterProblem
 import com.melaik.wifiguard.router.RouterState
 import com.melaik.wifiguard.scan.Device
 import com.melaik.wifiguard.scan.DeviceKind
+import com.melaik.wifiguard.scan.Presence
 import com.melaik.wifiguard.scan.ScanReport
 import com.melaik.wifiguard.ui.ChannelList
 import com.melaik.wifiguard.ui.Details
@@ -71,8 +72,9 @@ class ScreensTest {
             Device("192.168.1.12", "Pixel 8", DeviceKind.PHONE, isThisPhone = true),
             Device("192.168.1.15", "Mona-iPhone", DeviceKind.PHONE),
             Device("192.168.1.20", "OFFICE-PC", DeviceKind.COMPUTER, mac = "A1:B2:C3:D4:E5:F6"),
-            Device("192.168.1.31", "Salon TV", DeviceKind.TV, "LG", "C3"),
-            Device("192.168.1.57"),
+            Device("192.168.1.31", "Salon TV", DeviceKind.TV, "LG", "C3", hostName = "lgwebostv", features = listOf("Google Cast", "AirPlay")),
+            Device("192.168.1.40", "Sara-iPad", DeviceKind.PHONE, presence = Presence.MISSED),
+            Device("192.168.1.57", presence = Presence.UNSURE),
         ),
         progress = 1f,
         scanning = false,
@@ -95,7 +97,9 @@ class ScreensTest {
         show { DevicesScreen(sample, signedIn, DeviceActions(openRouter = { opened = it }, block = { blocked = it.ip })) }
         picture("list")
         // The router and this phone cannot be blocked.
-        compose.onAllNodesWithText(text(R.string.block_short)).assertCountEquals(4)
+        compose.onAllNodesWithText(text(R.string.block_short)).assertCountEquals(5)
+        // The address that never answered is not counted.
+        assertEquals(5, sample.count)
         compose.onAllNodesWithText(text(R.string.block_short))[0].performClick()
         compose.runOnIdle { assertEquals("192.168.1.15", blocked) }
         compose.onNodeWithText("OFFICE-PC").performClick()

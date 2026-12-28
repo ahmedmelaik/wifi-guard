@@ -151,7 +151,7 @@ fun WifiGuardApp(viewModel: MainViewModel) {
                     connected = wifi != null,
                     live = live,
                     phone = remember(visit) { viewModel.phone.phone() },
-                    devices = (state as? UiState.Devices)?.devices?.count { !it.isRouter },
+                    devices = (state as? UiState.Devices)?.count,
                     canReadNames = canReadNames,
                     onAllowNames = { if (viewModel.phone.isLocationOn()) permissions.allowLocation() else permissions.openLocationSettings() },
                     onDevices = { tab = Tab.DEVICES },

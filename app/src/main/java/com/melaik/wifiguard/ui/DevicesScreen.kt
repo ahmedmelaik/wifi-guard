@@ -68,6 +68,7 @@ import com.melaik.wifiguard.router.BlockedDevice
 import com.melaik.wifiguard.router.RouterState
 import com.melaik.wifiguard.scan.Device
 import com.melaik.wifiguard.scan.DeviceKind
+import com.melaik.wifiguard.scan.Presence
 
 /** What the device list can ask for. Kept together, so previews and tests can leave it out. */
 class DeviceActions(
@@ -112,15 +113,30 @@ internal fun NoWifi(onOpenWifiSettings: () -> Unit) {
 @Composable
 private fun DeviceList(state: UiState.Devices, router: RouterState, actions: DeviceActions) {
     var openIp by rememberSaveable { mutableStateOf<String?>(null) }
+    val (unsure, sure) = state.devices.partition { it.presence == Presence.UNSURE }
 
     LazyColumn(Modifier.fillMaxSize().widthIn(max = 640.dp).padding(horizontal = 16.dp)) {
         item(key = "summary") { Summary(state, actions.scanAgain) }
-        items(state.devices, key = { it.ip }) { device ->
+        items(sure, key = { it.ip }) { device ->
             DeviceRow(device, router, actions, Modifier.animateItem()) { openIp = device.ip }
         }
-        if (!state.scanning && state.devices.none { !it.isRouter && !it.isThisPhone }) {
+        if (!state.scanning && sure.none { !it.isRouter && !it.isThisPhone }) {
             item(key = "hint") {
                 NobodyFound(state)
+            }
+        }
+        if (unsure.isNotEmpty()) {
+            item(key = "unsure") {
+                SectionTitle(stringResource(R.string.unsure_title))
+                Text(
+                    stringResource(R.string.unsure_body),
+                    Modifier.padding(start = 4.dp, end = 4.dp, bottom = 8.dp),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            items(unsure, key = { it.ip }) { device ->
+                DeviceRow(device, router, actions, Modifier.animateItem()) { openIp = device.ip }
             }
         }
         if (router.blocked.isNotEmpty()) {
@@ -163,7 +179,7 @@ private fun NobodyFound(state: UiState.Devices) {
 
 @Composable
 private fun Summary(state: UiState.Devices, onScanAgain: () -> Unit) {
-    val count = state.devices.count { !it.isRouter }
+    val count = state.count
     Column(Modifier.fillMaxWidth().padding(top = 24.dp, bottom = 16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         SignalMap(count, state.scanning, Modifier.fillMaxWidth().height(170.dp))
         Text(count.toString(), fontSize = 72.sp, lineHeight = 80.sp, fontWeight = FontWeight.Bold)
@@ -302,6 +318,8 @@ private fun DeviceSheet(
                 device.mac?.let { Detail(R.string.detail_mac, it, latin = true) }
                 device.manufacturer?.let { Detail(R.string.detail_maker, it) }
                 device.model?.let { Detail(R.string.detail_model, it) }
+                device.hostName?.takeIf { it != device.name }?.let { Detail(R.string.detail_host, it, latin = true) }
+                if (device.features.isNotEmpty()) Detail(R.string.detail_features, device.features.joinToString("\n"), latin = true)
                 Spacer(Modifier.height(24.dp))
                 when {
                     routerIp == null || device.isThisPhone -> Unit
@@ -378,6 +396,8 @@ private fun title(device: Device): String = device.name ?: stringResource(device
 @Composable
 private fun subtitle(device: Device): String = when {
     device.isThisPhone -> stringResource(R.string.device_this_phone)
+    device.presence == Presence.MISSED -> stringResource(R.string.missed)
+    device.presence == Presence.UNSURE -> stringResource(R.string.no_answer)
     device.name != null && device.kind != DeviceKind.UNKNOWN -> stringResource(device.kind.label)
     else -> listOfNotNull(device.manufacturer, device.model).joinToString(" ").ifEmpty { stringResource(R.string.connected) }
 }
