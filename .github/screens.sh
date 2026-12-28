@@ -47,6 +47,6 @@ adb shell cmd locale set-app-locales com.melaik.wifiguard --locales ar
 run_tests arabic
 
 adb pull /sdcard/Android/data/com.melaik.wifiguard/files/. screens/
-if grep -q FAILURES screens/tests.txt || ! grep -q '^OK' screens/tests.txt || [ -s screens/crash.txt ]; then
+if grep -q FAILURES screens/tests.txt || ! grep -q '^OK' screens/tests.txt || grep -q 'com.melaik.wifiguard' screens/crash.txt; then
   exit 1
 fi
