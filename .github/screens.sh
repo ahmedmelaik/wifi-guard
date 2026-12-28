@@ -5,7 +5,8 @@ mkdir -p screens
 
 # The live scan uses the shrunk release build, because that is what people install.
 SIGNER=$(ls -d "$ANDROID_HOME"/build-tools/*/ | sort -V | tail -1)apksigner
-"$SIGNER" sign --ks ~/.android/debug.keystore --ks-pass pass:android --out release-test.apk \
+keytool -genkeypair -keystore test.jks -storepass android -alias test -keyalg RSA -validity 2 -dname CN=test
+"$SIGNER" sign --ks test.jks --ks-pass pass:android --out release-test.apk \
   app/build/outputs/apk/release/app-release-unsigned.apk
 adb install -r release-test.apk
 
