@@ -28,6 +28,9 @@ import kotlinx.coroutines.launch
 interface SocketProvider {
     fun tcp(): Socket
     fun udp(): DatagramSocket
+
+    /** Pings the addresses for a few rounds and reports each one that replies. */
+    fun ping(ips: List<String>, onReply: (String) -> Unit)
 }
 
 /** Finds the devices on the local network and reports them as they turn up. */
@@ -43,6 +46,9 @@ class NetworkScanner(private val sockets: SocketProvider) {
         private val hosts = Ipv4.hosts(target.ownIp, target.prefixLength).filter { it != target.ownIp }
         private val hostSet = hosts.toSet()
         private val checked = AtomicInteger()
+        private val reaches = ConcurrentHashMap<String, Reach>()
+        private val pinged = ConcurrentHashMap.newKeySet<String>()
+        private val network = "${target.ownIp}/${target.prefixLength}"
         @OptIn(ExperimentalCoroutinesApi::class)
         private val sweepPool = Dispatchers.IO.limitedParallelism(SWEEP_THREADS)
 
@@ -59,6 +65,13 @@ class NetworkScanner(private val sockets: SocketProvider) {
             // Names arrive while the sweep runs; a device that announces itself is present.
             scope.launch { scope.listenMdns() }
             scope.launch { scope.listenSsdp() }
+            scope.launch {
+                try {
+                    sockets.ping(hosts) { ip -> if (ip in hostSet && pinged.add(ip)) found(ip, scope) }
+                } catch (_: IOException) {
+                    // Ping is not allowed on every phone. The other methods carry on.
+                }
+            }
             target.gatewayIp?.let { scope.launch { identify(it) } }
 
             val sweep = coroutineScope {
@@ -66,6 +79,7 @@ class NetworkScanner(private val sockets: SocketProvider) {
                     async(sweepPool) {
                         ensureActive()
                         val reach = probe(ip, SWEEP_PORT, ReachabilityProbe.SWEEP_TIMEOUT_MS)
+                        reaches[ip] = reach
                         checked.incrementAndGet()
                         if (reach == Reach.ANSWERED) found(ip, scope) else publish(finished = false)
                         ip to reach
@@ -108,7 +122,16 @@ class NetworkScanner(private val sockets: SocketProvider) {
             }.sortedWith(
                 compareByDescending<Device> { it.isRouter }.thenByDescending { it.isThisPhone }.thenBy { Ipv4.sortKey(it.ip) },
             )
-            out.trySend(ScanProgress(devices, checked.get(), hosts.size, finished))
+            val counts = reaches.values.groupingBy { it }.eachCount()
+            val report = ScanReport(
+                network = network,
+                answered = counts[Reach.ANSWERED] ?: 0,
+                silent = counts[Reach.SILENT] ?: 0,
+                absent = counts[Reach.ABSENT] ?: 0,
+                failed = counts[Reach.UNKNOWN] ?: 0,
+                pinged = pinged.size,
+            )
+            out.trySend(ScanProgress(devices, checked.get(), hosts.size, finished, report))
         }
 
         private fun probe(ip: String, port: Int, timeoutMs: Int): Reach = try {

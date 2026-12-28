@@ -19,6 +19,8 @@
     <string name="no_wifi_body">Connect this phone to your Wi-Fi to see which devices are using it.</string>
     <string name="open_wifi_settings">Open Wi-Fi settings</string>
     <string name="only_router_hint">No other devices answered. If you expected more, your router may keep devices apart, as guest networks do.</string>
+    <string name="vpn_hint">A VPN is on, and some VPNs hide the local network. Turn it off and scan again.</string>
+    <string name="scan_report">Scan details: network %1$s, answered %2$d, ping replies %3$d, silent %4$d, empty %5$d, errors %6$d</string>
     <string name="detail_ip">IP address</string>
     <string name="detail_mac">MAC address</string>
     <string name="detail_type">Type</string>

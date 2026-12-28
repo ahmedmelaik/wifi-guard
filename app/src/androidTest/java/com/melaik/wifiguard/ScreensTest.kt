@@ -9,6 +9,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.melaik.wifiguard.scan.Device
 import com.melaik.wifiguard.scan.DeviceKind
+import com.melaik.wifiguard.scan.ScanReport
 import com.melaik.wifiguard.ui.WifiGuardScreen
 import com.melaik.wifiguard.ui.WifiGuardTheme
 import java.io.File
@@ -35,6 +36,7 @@ class ScreensTest {
         progress = 1f,
         scanning = false,
         routerIp = "192.168.1.1",
+        report = ScanReport("192.168.1.12/24", answered = 4, silent = 1, absent = 248, failed = 0, pinged = 4),
     )
 
     @Test
@@ -50,6 +52,14 @@ class ScreensTest {
         picture("block")
         compose.onNodeWithText(text(R.string.open_router)).performClick()
         compose.runOnIdle { assertEquals("192.168.1.1", opened) }
+    }
+
+    @Test
+    fun nobodyFoundExplainsTheScan() {
+        val alone = sample.copy(devices = sample.devices.take(2), vpnOn = true)
+        compose.setContent { WifiGuardTheme { WifiGuardScreen(alone, {}, {}, {}) } }
+        compose.onNodeWithText(text(R.string.vpn_hint)).assertExists()
+        picture("nobody")
     }
 
     @Test

@@ -112,11 +112,7 @@ private fun DeviceList(state: UiState.Devices, onScanAgain: () -> Unit, onOpenRo
         }
         if (!state.scanning && state.devices.none { !it.isRouter && !it.isThisPhone }) {
             item(key = "hint") {
-                Text(
-                    stringResource(R.string.only_router_hint),
-                    Modifier.padding(horizontal = 8.dp, vertical = 16.dp),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+                NobodyFound(state)
             }
         }
         item(key = "end") { Spacer(Modifier.height(24.dp)) }
@@ -124,6 +120,32 @@ private fun DeviceList(state: UiState.Devices, onScanAgain: () -> Unit, onOpenRo
 
     state.devices.firstOrNull { it.ip == openIp }?.let { device ->
         DeviceSheet(device, state.routerIp, onOpenRouter) { openIp = null }
+    }
+}
+
+@Composable
+private fun NobodyFound(state: UiState.Devices) {
+    val report = state.report
+    Column(Modifier.padding(horizontal = 8.dp, vertical = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Text(
+            stringResource(if (state.vpnOn) R.string.vpn_hint else R.string.only_router_hint),
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        SelectionContainer {
+            Text(
+                stringResource(
+                    R.string.scan_report,
+                    "\u2066${report.network}\u2069",
+                    report.answered,
+                    report.pinged,
+                    report.silent,
+                    report.absent,
+                    report.failed,
+                ),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
     }
 }
 

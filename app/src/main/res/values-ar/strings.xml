@@ -19,6 +19,8 @@
     <string name="no_wifi_body">وصّل هذا الهاتف بشبكة الواي فاي لترى الأجهزة المتصلة بها.</string>
     <string name="open_wifi_settings">فتح إعدادات الواي فاي</string>
     <string name="only_router_hint">لم يرد أي جهاز آخر. إن كنت تتوقع أجهزة أكثر، فربما يعزل الراوتر الأجهزة عن بعضها كما في شبكات الضيوف.</string>
+    <string name="vpn_hint">يوجد VPN يعمل، وبعض تطبيقات VPN تخفي الشبكة المحلية. أوقفه ثم افحص من جديد.</string>
+    <string name="scan_report">تفاصيل الفحص: الشبكة %1$s، ردود %2$d، ردود ping %3$d، صامت %4$d، فارغ %5$d، أخطاء %6$d</string>
     <string name="detail_ip">عنوان IP</string>
     <string name="detail_mac">عنوان MAC</string>
     <string name="detail_type">النوع</string>

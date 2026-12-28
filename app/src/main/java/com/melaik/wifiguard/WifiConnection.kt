@@ -37,6 +37,8 @@ data class WifiConnection(val network: Network, val target: ScanTarget) {
                 }
                 return socket
             }
+
+            override fun ping(ips: List<String>, onReply: (String) -> Unit) = Pinger.ping(network, ips, onReply)
         }
 }
 
@@ -69,6 +71,11 @@ fun wifiConnections(context: Context): Flow<WifiConnection?> = callbackFlow {
     manager.registerNetworkCallback(request, callback)
     awaitClose { manager.unregisterNetworkCallback(callback) }
 }.distinctUntilChanged()
+
+fun isVpnOn(context: Context): Boolean {
+    val manager = context.getSystemService(ConnectivityManager::class.java)
+    return manager.getNetworkCapabilities(manager.activeNetwork)?.hasTransport(NetworkCapabilities.TRANSPORT_VPN) == true
+}
 
 private fun LinkProperties.toScanTarget(ownName: String): ScanTarget? {
     val own = linkAddresses.firstOrNull { it.address is Inet4Address && !it.address.isLinkLocalAddress } ?: return null

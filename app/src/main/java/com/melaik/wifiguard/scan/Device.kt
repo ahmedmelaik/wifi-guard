@@ -26,4 +26,15 @@ data class ScanProgress(
     val checked: Int,
     val total: Int,
     val finished: Boolean,
+    val report: ScanReport,
+)
+
+/** How the addresses on the network reacted. Explains a scan that found nobody. */
+data class ScanReport(
+    val network: String,
+    val answered: Int,
+    val silent: Int,
+    val absent: Int,
+    val failed: Int,
+    val pinged: Int,
 )

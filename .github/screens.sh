@@ -2,8 +2,12 @@
 # Runs on the emulator: a real scan of its network, then the sample screens in three looks.
 set -euo pipefail
 mkdir -p screens
-adb install -r app/build/outputs/apk/debug/app-debug.apk
-adb install -r app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
+
+# The live scan uses the shrunk release build, because that is what people install.
+SIGNER=$(ls -d "$ANDROID_HOME"/build-tools/*/ | sort -V | tail -1)apksigner
+"$SIGNER" sign --ks ~/.android/debug.keystore --ks-pass pass:android --out release-test.apk \
+  app/build/outputs/apk/release/app-release-unsigned.apk
+adb install -r release-test.apk
 
 adb logcat -c
 adb shell am start -W -n com.melaik.wifiguard/.MainActivity
@@ -14,6 +18,15 @@ adb exec-out screencap -p > screens/live-done.png
 adb shell uiautomator dump /sdcard/ui.xml && adb pull /sdcard/ui.xml screens/live.xml
 adb shell ip -4 addr > screens/network.txt
 adb logcat -d -b crash > screens/crash.txt
+adb logcat -d -s WifiGuard:I | tee screens/scan-log.txt
+# The emulator's network always has these addresses, and its router answers ping.
+grep -q 'text="10.0.2.3"' screens/live.xml
+grep -q 'text="10.0.2.15"' screens/live.xml
+grep -Eq 'ping=[1-9]' screens/scan-log.txt
+
+adb uninstall com.melaik.wifiguard
+adb install -r app/build/outputs/apk/debug/app-debug.apk
+adb install -r app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
 
 run_tests() {
   adb shell am instrument -w -e prefix "$1-" \

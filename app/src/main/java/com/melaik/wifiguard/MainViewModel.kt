@@ -1,10 +1,12 @@
 package com.melaik.wifiguard
 
 import android.app.Application
+import android.util.Log
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.melaik.wifiguard.scan.Device
 import com.melaik.wifiguard.scan.NetworkScanner
+import com.melaik.wifiguard.scan.ScanReport
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -25,6 +27,8 @@ sealed interface UiState {
         val progress: Float,
         val scanning: Boolean,
         val routerIp: String?,
+        val report: ScanReport,
+        val vpnOn: Boolean = false,
     ) : UiState
 }
 
@@ -39,13 +43,22 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun scanAgain() = scanNumber.update { it + 1 }
 
-    private fun scan(wifi: WifiConnection): Flow<UiState> =
-        NetworkScanner(wifi.sockets).scan(wifi.target).map {
+    private fun scan(wifi: WifiConnection): Flow<UiState> {
+        val vpnOn = isVpnOn(getApplication())
+        return NetworkScanner(wifi.sockets).scan(wifi.target).map {
+            // Counts only, so a log shows why a scan came back empty without naming devices.
+            if (it.finished) {
+                val r = it.report
+                Log.i("WifiGuard", "answered=${r.answered} silent=${r.silent} absent=${r.absent} failed=${r.failed} ping=${r.pinged}")
+            }
             UiState.Devices(
                 devices = it.devices,
                 progress = if (it.total == 0) 1f else it.checked.toFloat() / it.total,
                 scanning = !it.finished,
                 routerIp = wifi.target.gatewayIp,
+                report = it.report,
+                vpnOn = vpnOn,
             )
         }
+    }
 }
