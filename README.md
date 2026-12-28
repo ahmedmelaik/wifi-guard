@@ -12,6 +12,8 @@ Android 8.0 or later. No account and no ads.
 
 Only the router can cut a device off, so the app signs in to it with your router password and edits its block list. The password is kept encrypted on the phone and is sent only to your router. After each change the app reads the list back to confirm it.
 
+The saved sign-in is tied to the network's name when the location permission is on. Without it, the app can only tell routers apart by address and make.
+
 | Router | How |
 | --- | --- |
 | ZTE 5G routers and hotspots (MU5120, MU5250, G5) | `/ubus/` |

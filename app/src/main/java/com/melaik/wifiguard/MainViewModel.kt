@@ -84,7 +84,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    fun scanAgain() = scanNumber.update { it + 1 }
+    fun scanAgain() {
+        router.forgetAddresses()
+        scanNumber.update { it + 1 }
+    }
 
     fun signIn(user: String, password: String, thenBlock: Device?) {
         viewModelScope.launch {

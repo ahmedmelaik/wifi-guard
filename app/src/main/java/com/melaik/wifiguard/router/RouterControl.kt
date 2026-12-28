@@ -30,6 +30,8 @@ data class RouterState(
     /** IP or MAC addresses with a change under way. */
     val busy: Set<String> = emptySet(),
     val blocked: List<BlockedDevice> = emptyList(),
+    /** Devices blocked since the last scan by the IP address they had, so their row can offer to unblock them. */
+    val blockedByIp: Map<String, BlockedDevice> = emptyMap(),
     val problem: Problem? = null,
 ) {
     data class Problem(val kind: RouterProblem, val duringSignIn: Boolean)
@@ -48,8 +50,11 @@ class RouterControl(private val store: RouterStore, private val http: (String) -
 
     /** Points at the router of the network the phone is on now. Sends nothing to it. */
     fun useRouter(address: String?, networkName: String?) {
-        network = networkName ?: network.takeIf { address == mutableState.value.address }
-        if (address == mutableState.value.address) return
+        val sameAddress = address == mutableState.value.address
+        // Two networks often use the same router address, so a changed name counts as another router.
+        val renamed = networkName != null && network != null && networkName != network
+        network = networkName ?: network.takeIf { sameAddress }
+        if (sameAddress && !renamed) return
         client = null
         val saved = address?.let(::usable)
         mutableState.value = RouterState(
@@ -93,13 +98,16 @@ class RouterControl(private val store: RouterStore, private val http: (String) -
     suspend fun block(ip: String, name: String?) = change(ip) { router ->
         val mac = router.devices().firstOrNull { it.ip == ip }?.mac ?: throw RouterException(RouterProblem.NOT_CONFIRMED)
         router.setBlocked(mac, name, true)
-        BlockedDevice(mac, name)
+        BlockedDevice(mac, name).also { device -> mutableState.update { it.copy(blockedByIp = it.blockedByIp + (ip to device)) } }
     }
 
     suspend fun unblock(device: BlockedDevice) = change(device.mac) { router ->
         router.setBlocked(device.mac, device.name, false)
         null
     }
+
+    /** A new scan can find another device at the address of a blocked one. */
+    fun forgetAddresses() = mutableState.update { it.copy(blockedByIp = emptyMap()) }
 
     fun dismissProblem() = mutableState.update { it.copy(problem = null) }
 
@@ -134,7 +142,7 @@ class RouterControl(private val store: RouterStore, private val http: (String) -
         val known = (store.loadBlocked(address) + listOfNotNull(added)).associate { it.mac to it.name }
         val devices = blocked.map { (mac, name) -> BlockedDevice(mac, known[mac] ?: name) }
         store.saveBlocked(address, devices)
-        mutableState.update { if (it.address == address) it.copy(blocked = devices) else it }
+        mutableState.update { if (it.address == address) it.copy(blocked = devices, blockedByIp = it.blockedByIp.filterValues { d -> d.mac in blocked }) else it }
     }
 
     private suspend fun attempt(action: () -> Unit): RouterProblem? = withContext(Dispatchers.IO) {

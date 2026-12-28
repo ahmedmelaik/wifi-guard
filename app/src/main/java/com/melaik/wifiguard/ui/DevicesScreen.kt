@@ -114,7 +114,7 @@ private fun DeviceList(state: UiState.Devices, router: RouterState, actions: Dev
     LazyColumn(Modifier.fillMaxSize().widthIn(max = 640.dp).padding(horizontal = 16.dp)) {
         item(key = "summary") { Summary(state, actions.scanAgain) }
         items(state.devices, key = { it.ip }) { device ->
-            DeviceRow(device, router, actions.block, Modifier.animateItem()) { openIp = device.ip }
+            DeviceRow(device, router, actions, Modifier.animateItem()) { openIp = device.ip }
         }
         if (!state.scanning && state.devices.none { !it.isRouter && !it.isThisPhone }) {
             item(key = "hint") {
@@ -189,7 +189,7 @@ private fun Summary(state: UiState.Devices, onScanAgain: () -> Unit) {
 private fun DeviceRow(
     device: Device,
     router: RouterState,
-    onBlock: (Device) -> Unit,
+    actions: DeviceActions,
     modifier: Modifier = Modifier,
     onClick: () -> Unit,
 ) {
@@ -215,7 +215,12 @@ private fun DeviceRow(
             )
         }
         if (router.address != null && !device.isRouter && !device.isThisPhone) {
-            BusyButton(stringResource(R.string.block_short), device.ip in router.busy, MaterialTheme.colorScheme.error) { onBlock(device) }
+            val blocked = router.blockedByIp[device.ip]
+            if (blocked == null) {
+                BusyButton(stringResource(R.string.block_short), device.ip in router.busy, MaterialTheme.colorScheme.error) { actions.block(device) }
+            } else {
+                BusyButton(stringResource(R.string.unblock), blocked.mac in router.busy, MaterialTheme.colorScheme.primary) { actions.unblock(blocked) }
+            }
         }
     }
 }

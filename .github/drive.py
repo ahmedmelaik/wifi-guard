@@ -63,6 +63,11 @@ def picture(name):
         f.write(adb("exec-out", "screencap", "-p"))
 
 
+def scroll():
+    shell("input", "swipe", "500", "1900", "500", "500", "300")
+    time.sleep(1)
+
+
 def step(text):
     print("ok:", text, flush=True)
 
@@ -107,6 +112,9 @@ for password, outcome in (("wrong", "did not accept"), ("test-pass", "Unblock"))
     else:
         wait(outcome, 60)
 picture("blocked")
+scroll()
+wait("^guest-phone$|^02:00:00:00:00:15$")
+picture("blocked-list")
 step("one tap blocks after signing in")
 tap("^Unblock$")
 end = time.time() + 40
@@ -114,6 +122,8 @@ while any(n[0] in ("Unblock", "Working…") for n in nodes()):
     if time.time() > end:
         fail("still blocked")
 step("unblock")
+shell("input", "swipe", "500", "700", "500", "1900", "300")
+time.sleep(1)
 block_guest()
 wait("^Unblock$", 60)
 step("the second block needs no password")
@@ -127,6 +137,7 @@ picture("home-allowed")
 shell("input", "tap", str(size[0] * 5 // 6), str(size[1] - 200))
 wait("ready to block")
 wait("^Unblock$")
+wait("02:00:00:00:00:15")
 picture("router")
 step("sign-in and block list survive a restart")
 
@@ -136,8 +147,7 @@ for tool, expect in (
 ):
     shell("input", "tap", str(size[0] // 6), str(size[1] - 200))
     time.sleep(1)
-    shell("input", "swipe", "500", "1900", "500", "500", "300")
-    time.sleep(1)
+    scroll()
     tap(f"^{tool}$")
     wait(expect)
     if tool == "Speed test":
