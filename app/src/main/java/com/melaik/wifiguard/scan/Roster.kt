@@ -5,7 +5,8 @@ package com.melaik.wifiguard.scan
  * Only [Presence.ANSWERED] devices count as connected; the rest are shown apart.
  */
 class Roster {
-    private class Entry(val device: Device, val misses: Int)
+    /** [settled] means a finished scan has confirmed the device. */
+    private class Entry(val device: Device, val misses: Int, val settled: Boolean)
 
     private val entries = mutableMapOf<String, Entry>()
     private var others = emptyList<Device>()
@@ -26,7 +27,8 @@ class Roster {
             for ((ip, device) in found) {
                 // After the first scan, a new address waits for the end of the scan, where stray replies are sorted out.
                 if (device.presence == Presence.ANSWERED && (ip in entries || !scannedOnce)) {
-                    entries[ip] = Entry(merge(entries[ip]?.device, device), 0)
+                    val old = entries[ip]
+                    entries[ip] = Entry(merge(old?.device, device), 0, old?.settled == true)
                 }
             }
         }
@@ -37,13 +39,15 @@ class Roster {
         val connected = found.values
             .filter { it.presence == Presence.ANSWERED && (listed == null || it.ip in listed || it.isRouter || it.isThisPhone) }
             .associateBy { it.ip } + listed.orEmpty().mapValues { (ip, device) -> merge(found[ip], device) }
-        for ((ip, device) in connected) entries[ip] = Entry(merge(entries[ip]?.device, device), 0)
+        for ((ip, device) in connected) entries[ip] = Entry(merge(entries[ip]?.device, device), 0, settled = true)
         for ((ip, entry) in entries.toList()) {
             if (ip in connected) continue
-            if (entry.misses + 1 >= LEAVES_AFTER) {
+            // One that answered now is missing from the router's list, which is not the same as not answering.
+            val answeredNow = found[ip]?.presence == Presence.ANSWERED
+            if (!entry.settled || answeredNow || entry.misses + 1 >= LEAVES_AFTER) {
                 entries -= ip
             } else {
-                entries[ip] = Entry(entry.device.copy(presence = Presence.MISSED), entry.misses + 1)
+                entries[ip] = Entry(entry.device.copy(presence = Presence.MISSED), entry.misses + 1, settled = true)
             }
         }
         others = found.values.filter { it.ip !in connected }

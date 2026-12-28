@@ -122,7 +122,7 @@ private fun DeviceList(state: UiState.Devices, router: RouterState, actions: Dev
         items(sure, key = { it.ip }) { device ->
             DeviceRow(device, router, actions, Modifier.animateItem()) { openIp = device.ip }
         }
-        if (!state.scanning && sure.none { !it.isRouter && !it.isThisPhone }) {
+        if (!state.scanning && !state.fromRouter && sure.none { !it.isRouter && !it.isThisPhone }) {
             item(key = "hint") {
                 NobodyFound(state)
             }

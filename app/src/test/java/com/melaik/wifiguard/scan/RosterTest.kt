@@ -58,8 +58,19 @@ class RosterTest {
         assertEquals(listOf("1", "50", "9", "31"), connected.map { it.ip.substringAfterLast('.') })
         assertEquals(listOf(null, "My phone", "Salon", "HONOR-MagicPad2"), connected.map { it.name })
         assertEquals("A1:00:00:00:00:02", connected[2].mac)
-        assertEquals(setOf(Presence.MISSED), (shown - connected.toSet()).map { it.presence }.toSet())
-        assertEquals(Presence.UNLISTED, scan(router, me, tv, stray, listed = listed).last().presence)
+        assertEquals(listOf("20" to Presence.MISSED, "113" to Presence.UNLISTED), (shown - connected.toSet()).summary())
+    }
+
+    @Test
+    fun aFirstScanDoesNotCallAStrayReplyAMissingDevice() {
+        scan(router, tv, phone, finished = false)
+        val shown = scan(router, tv, phone.copy(presence = Presence.UNSURE), listed = null)
+        assertEquals(Presence.UNSURE, shown.last().presence)
+        val other = Roster()
+        val report = ScanReport("", 0, 0, 0, 0, 0)
+        other.update(ScanProgress(listOf(router, tv, phone), 1, 1, false, report))
+        val listed = listOf(Clues.fromRouter("192.168.1.9", null, "A1:00:00:00:00:02"))
+        assertEquals(Presence.UNLISTED, other.update(ScanProgress(listOf(router, tv, phone), 1, 1, true, report), listed).last().presence)
     }
 
     @Test
