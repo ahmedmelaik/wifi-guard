@@ -65,7 +65,7 @@ class NetworkScanner(private val sockets: SocketProvider) {
             // Names arrive while the sweep runs; a device that announces itself is present.
             scope.launch { scope.listenMdns() }
             scope.launch { scope.listenSsdp() }
-            scope.launch {
+            val ping = scope.launch {
                 try {
                     sockets.ping(hosts) { ip -> if (ip in hostSet && pinged.add(ip)) found(ip, scope) }
                 } catch (_: IOException) {
@@ -88,12 +88,17 @@ class NetworkScanner(private val sockets: SocketProvider) {
             }
 
             if (ReachabilityProbe.silenceIsMeaningful(sweep.count { it.second == Reach.ABSENT }, hosts.size)) {
-                // One more try, so a single lost packet does not turn into a device that is not there.
+                // Pings restart the address lookups that silence is judged by, so wait for them to end.
+                // Then a device has to stay silent on both ports, or empty addresses would be counted.
+                ping.join()
                 coroutineScope {
                     sweep.filter { it.second == Reach.SILENT && it.first !in present }.forEach { (ip, _) ->
                         launch(sweepPool) {
-                            val again = probe(ip, CONFIRM_PORT, ReachabilityProbe.SWEEP_TIMEOUT_MS)
-                            if (again == Reach.ANSWERED || again == Reach.SILENT) found(ip, scope)
+                            val isThere = listOf(CONFIRM_PORT, SWEEP_PORT).all { port ->
+                                val again = probe(ip, port, ReachabilityProbe.SWEEP_TIMEOUT_MS)
+                                again == Reach.ANSWERED || again == Reach.SILENT
+                            }
+                            if (isThere) found(ip, scope)
                         }
                     }
                 }

@@ -14,7 +14,7 @@ adb logcat -c
 adb shell am start -W -n com.melaik.wifiguard/.MainActivity
 sleep 4
 adb exec-out screencap -p > screens/live-scanning.png
-sleep 40
+sleep 50
 adb exec-out screencap -p > screens/live-done.png
 adb shell uiautomator dump /sdcard/ui.xml && adb pull /sdcard/ui.xml screens/live.xml
 adb shell ip -4 addr > screens/network.txt
@@ -24,6 +24,8 @@ adb logcat -d -s WifiGuard:I | tee screens/scan-log.txt
 grep -q 'text="10.0.2.3"' screens/live.xml
 grep -q 'text="10.0.2.15"' screens/live.xml
 grep -Eq 'ping=[1-9]' screens/scan-log.txt
+# Two hosts, the router and the phone. More would mean empty addresses are counted.
+grep -q 'devices=4 ' screens/scan-log.txt
 
 adb uninstall com.melaik.wifiguard
 adb install -r app/build/outputs/apk/debug/app-debug.apk

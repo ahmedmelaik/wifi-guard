@@ -49,7 +49,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             // Counts only, so a log shows why a scan came back empty without naming devices.
             if (it.finished) {
                 val r = it.report
-                Log.i("WifiGuard", "answered=${r.answered} silent=${r.silent} absent=${r.absent} failed=${r.failed} ping=${r.pinged}")
+                Log.i("WifiGuard", "devices=${it.devices.size} answered=${r.answered} silent=${r.silent} absent=${r.absent} failed=${r.failed} ping=${r.pinged}")
             }
             UiState.Devices(
                 devices = it.devices,
