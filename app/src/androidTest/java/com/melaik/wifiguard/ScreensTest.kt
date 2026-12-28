@@ -15,11 +15,14 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.hasScrollToNodeAction
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextInput
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
@@ -97,12 +100,16 @@ class ScreensTest {
         show { DevicesScreen(sample, signedIn, DeviceActions(openRouter = { opened = it }, block = { blocked = it.ip })) }
         picture("list")
         // The router and this phone cannot be blocked.
-        compose.onAllNodesWithText(text(R.string.block_short)).assertCountEquals(5)
-        // The address that never answered is not counted.
-        assertEquals(5, sample.count)
+        compose.onAllNodesWithText(text(R.string.block_short)).assertCountEquals(4)
         compose.onAllNodesWithText(text(R.string.block_short))[0].performClick()
         compose.runOnIdle { assertEquals("192.168.1.15", blocked) }
-        compose.onNodeWithText("OFFICE-PC").performClick()
+        // The address that never answered is listed apart, further down, and not counted.
+        assertEquals(5, sample.count)
+        compose.onNode(hasScrollToNodeAction()).performScrollToNode(hasText("192.168.1.57", substring = true))
+        compose.onNodeWithText(text(R.string.unsure_title)).assertExists()
+        picture("unsure")
+        compose.onNode(hasScrollToNodeAction()).performScrollToNode(hasText("Salon TV"))
+        compose.onNodeWithText("Salon TV").performClick()
         picture("details")
         compose.onNodeWithText(text(R.string.manual_steps)).performClick()
         picture("manual")
