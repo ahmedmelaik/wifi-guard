@@ -3,6 +3,11 @@
 set -euo pipefail
 mkdir -p screens
 
+# The emulator's own launcher sometimes stops responding, and its dialog would cover the app.
+# Our own app is checked for this in the log below.
+adb shell settings put global hide_error_dialogs 1
+adb shell am broadcast -a android.intent.action.CLOSE_SYSTEM_DIALOGS
+
 # The live scan uses the shrunk release build, because that is what people install.
 SIGNER=$(ls -d "$ANDROID_HOME"/build-tools/*/ | sort -V | tail -1)apksigner
 keytool -genkeypair -keystore test.jks -storepass android -alias test -keyalg RSA -validity 2 -dname CN=test
@@ -17,8 +22,10 @@ OK=1
 python3 .github/drive.py | tee screens/drive.txt || OK=0
 adb logcat -d -b crash | tee screens/crash.txt
 adb logcat -d -s WifiGuard:I | tee screens/scan-log.txt
+adb logcat -d | grep 'ANR in com.melaik.wifiguard' | tee screens/anr.txt || true
 tail -40 screens/router.txt
 [ "$OK" = 1 ]
+[ ! -s screens/anr.txt ]
 grep -q 'zwrt_wlan.set ok denied: .*02:00:00:00:00:15' screens/router.txt
 # Its router answers ping. More than four devices would mean empty addresses are counted.
 grep -Eq 'ping=[1-9]' screens/scan-log.txt
