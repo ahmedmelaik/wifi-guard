@@ -68,6 +68,16 @@ def scroll():
     time.sleep(1)
 
 
+def scroll_to(pattern, seconds=60):
+    """Scrolls down until the text shows. The list can still grow after the first scroll."""
+    end = time.time() + seconds
+    while time.time() < end:
+        scroll()
+        if any(re.search(pattern, n[0]) for n in nodes()):
+            return
+    fail(f"did not scroll to {pattern}")
+
+
 def step(text):
     print("ok:", text, flush=True)
 
@@ -117,8 +127,7 @@ for password, outcome in (("wrong", "did not accept"), ("test-pass", "Unblock"))
     else:
         wait(outcome, 60)
 picture("blocked")
-scroll()
-wait("^guest-phone$|^02:00:00:00:00:15$")
+scroll_to("^guest-phone$|^02:00:00:00:00:15$")
 picture("blocked-list")
 step("one tap blocks after signing in")
 tap("^Unblock$")
@@ -149,9 +158,7 @@ step("sign-in and block list survive a restart")
 shell("input", "tap", str(size[0] // 2), str(size[1] - 200))
 wait("Checked with your router", 90)
 picture("from-router")
-scroll()
-if not wait("^Not in the router's list · 10.0.2.3"):
-    fail("the unlisted device is not apart")
+scroll_to("^Not in the router's list · 10.0.2.3")
 step("the router's list decides who is connected")
 shell("input", "tap", str(size[0] // 6), str(size[1] - 200))
 time.sleep(1)
