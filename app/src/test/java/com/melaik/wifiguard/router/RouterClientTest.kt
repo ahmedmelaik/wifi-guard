@@ -1,10 +1,14 @@
 package com.melaik.wifiguard.router
 
-import com.sun.net.httpserver.HttpServer
 import java.net.HttpURLConnection
-import java.net.InetSocketAddress
+import java.net.InetAddress
+import java.net.ServerSocket
+import java.net.Socket
+import java.net.SocketException
+import java.net.URI
 import java.net.URL
 import java.net.URLDecoder
+import kotlin.concurrent.thread
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.After
@@ -16,7 +20,7 @@ import org.junit.Test
 
 /** Runs every client against a small stand-in that keeps state the way that router family does. */
 class RouterClientTest {
-    private var server: HttpServer? = null
+    private var server: ServerSocket? = null
 
     private class Call(val path: String, val query: String, val body: String, val headers: Map<String, String>) {
         val form = body.split('&').filter { '=' in it }
@@ -24,29 +28,40 @@ class RouterClientTest {
     }
 
     private fun serve(answer: (Call, MutableMap<String, String>) -> String?): () -> RouterHttp {
-        val started = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
-        started.createContext("/") { exchange ->
-            val call = Call(
-                exchange.requestURI.path,
-                exchange.requestURI.rawQuery.orEmpty(),
-                exchange.requestBody.readBytes().decodeToString(),
-                exchange.requestHeaders.entries.associate { it.key.lowercase() to it.value.first() },
-            )
-            val headers = mutableMapOf<String, String>()
-            val text = answer(call, headers)
-            headers.forEach { (key, value) -> exchange.responseHeaders.add(key, value) }
-            val bytes = (text ?: "not found").toByteArray()
-            exchange.sendResponseHeaders(if (text == null) 404 else 200, bytes.size.toLong())
-            exchange.responseBody.use { it.write(bytes) }
+        val started = ServerSocket(0, 50, InetAddress.getByName("127.0.0.1"))
+        thread(isDaemon = true) {
+            try {
+                while (true) started.accept().use { reply(it, answer) }
+            } catch (_: SocketException) {
+                // The test is over and closed the server.
+            }
         }
-        started.start()
         server = started
-        return { RouterHttp("127.0.0.1", started.address.port) { it.openConnection() as HttpURLConnection } }
+        return { RouterHttp("127.0.0.1", started.localPort) { it.openConnection() as HttpURLConnection } }
+    }
+
+    /** One request per connection. */
+    private fun reply(socket: Socket, answer: (Call, MutableMap<String, String>) -> String?) {
+        val input = socket.getInputStream().buffered()
+        fun line() = generateSequence { input.read().takeIf { it >= 0 && it != '\n'.code } }.map { it.toChar() }.joinToString("").trimEnd('\r')
+        val uri = URI(line().split(' ').getOrNull(1) ?: return)
+        val received = generateSequence { line().takeIf { it.isNotEmpty() } }
+            .associate { it.substringBefore(':').lowercase() to it.substringAfter(':').trim() }
+        val body = input.readNBytes(received["content-length"]?.toInt() ?: 0).decodeToString()
+        val headers = mutableMapOf<String, String>()
+        val text = answer(Call(uri.path, uri.rawQuery.orEmpty(), body, received), headers)
+        val bytes = (text ?: "not found").toByteArray()
+        val head = listOf("HTTP/1.1 ${if (text == null) "404 Not Found" else "200 OK"}", "Content-Length: ${bytes.size}", "Connection: close") +
+            headers.map { (key, value) -> "$key: $value" }
+        socket.getOutputStream().run {
+            write((head.joinToString("\r\n") + "\r\n\r\n").toByteArray() + bytes)
+            flush()
+        }
     }
 
     @After
     fun stop() {
-        server?.stop(0)
+        server?.close()
     }
 
     private fun check(client: RouterClient?, brand: String, user: String = "admin") {
@@ -278,7 +293,7 @@ class RouterClientTest {
             }
         }
         val client = RouterClient.detect(http) as NetgearClient
-        client.ports = listOf(server!!.address.port)
+        client.ports = listOf(server!!.localPort)
         check(client, "Netgear")
     }
 
