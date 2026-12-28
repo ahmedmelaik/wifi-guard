@@ -141,14 +141,15 @@ wait("^Unblock$")
 wait("02:00:00:00:00:15")
 picture("router")
 step("sign-in and block list survive a restart")
+shell("input", "tap", str(size[0] // 6), str(size[1] - 200))
+time.sleep(1)
+scroll()
 
 for tool, expect in (
     ("Data by app", "30 days"), ("Signal strength", "dBm|–"), ("Speed test", "Start test"),
-    ("Security check", "encryption"), ("Channels", "Channel|No networks"), ("Network details", "10.0.2."),
+    ("Security check", "encryption"), ("Channels", "Channel|No networks"), ("Network details", "^AS\\d+$"),
 ):
-    shell("input", "tap", str(size[0] // 6), str(size[1] - 200))
-    time.sleep(1)
-    scroll()
+    # Home keeps its place when a page is closed.
     tap(f"^{tool}$")
     wait(expect)
     if tool == "Speed test":

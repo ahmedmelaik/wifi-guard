@@ -27,6 +27,7 @@ fun PrivacyPage(modifier: Modifier = Modifier) = Page(modifier) {
     Part(R.string.privacy_location_title, R.string.privacy_location)
     Part(R.string.privacy_usage_title, R.string.privacy_usage)
     Part(R.string.privacy_speed_title, R.string.privacy_speed)
+    Part(R.string.privacy_details_title, R.string.privacy_details)
     Part(R.string.privacy_delete_title, R.string.privacy_delete)
     Part(R.string.privacy_children_title, R.string.privacy_children)
     Part(R.string.privacy_contact_title, R.string.privacy_contact)

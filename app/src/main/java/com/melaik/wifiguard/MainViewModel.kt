@@ -7,6 +7,7 @@ import androidx.lifecycle.viewModelScope
 import com.melaik.wifiguard.info.AppTraffic
 import com.melaik.wifiguard.info.AppUsage
 import com.melaik.wifiguard.info.PhoneInfo
+import com.melaik.wifiguard.info.Provider
 import com.melaik.wifiguard.info.SpeedResult
 import com.melaik.wifiguard.info.SpeedTest
 import com.melaik.wifiguard.router.BlockedDevice
@@ -121,6 +122,17 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     suspend fun appUsage(days: Int): List<AppUsage> = withContext(Dispatchers.IO) { traffic.read(days) }
+
+    /** Null when the provider could not be looked up. */
+    suspend fun provider(wifi: WifiConnection): Provider? = withContext(Dispatchers.IO) {
+        try {
+            Provider.look(wifi.network)
+        } catch (_: IOException) {
+            null
+        }
+    }
+
+    suspend fun ping(wifi: WifiConnection, ip: String): Int? = withContext(Dispatchers.IO) { Pinger.time(wifi.network, ip) }
 
     fun isVpnOn(): Boolean = isVpnOn(getApplication())
 

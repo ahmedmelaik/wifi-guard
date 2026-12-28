@@ -29,6 +29,7 @@ import com.melaik.wifiguard.info.LiveLink
 import com.melaik.wifiguard.info.NearbyNetwork
 import com.melaik.wifiguard.info.NetworkDetails
 import com.melaik.wifiguard.info.PhoneStatus
+import com.melaik.wifiguard.info.Provider
 import com.melaik.wifiguard.info.Security
 import com.melaik.wifiguard.info.SpeedResult
 import com.melaik.wifiguard.router.BlockedDevice
@@ -42,6 +43,7 @@ import com.melaik.wifiguard.ui.Details
 import com.melaik.wifiguard.ui.DeviceActions
 import com.melaik.wifiguard.ui.DevicesScreen
 import com.melaik.wifiguard.ui.HomeScreen
+import com.melaik.wifiguard.ui.Lookup
 import com.melaik.wifiguard.ui.Page
 import com.melaik.wifiguard.ui.PrivacyPage
 import com.melaik.wifiguard.ui.RouterScreen
@@ -158,6 +160,7 @@ class ScreensTest {
             NearbyNetwork("Home", 2437, -50, true), NearbyNetwork("A", 2437, -60), NearbyNetwork("B", 2412, -80),
             NearbyNetwork("Home 5G", 5180, -52), NearbyNetwork("C", 5180, -70),
         )
+        val provider = Provider("Example Telecom Joint Stock Company", 64496, "SA", "Riyadh Region", "Riyadh", "203.0.113.24", "2001:db8:4060:12ab:9c1e:77ff:fe64:ced5")
         val pages = listOf<Pair<String, @Composable () -> Unit>>(
             "privacy" to { PrivacyPage() },
             "traffic" to { Traffic(listOf(AppUsage("YouTube", 900_000_000, 40_000_000), AppUsage("Chrome", 210_000_000, 90_000_000)), 1) {} },
@@ -165,8 +168,11 @@ class ScreensTest {
             "speed" to { Speed(SpeedResult(SpeedResult.Stage.DONE, 24, 186.4, 41.2)) {} },
             "security" to { SecurityCheck(Security.WPA2, privateDns = false, vpnOn = true) },
             "channels" to { ChannelList(Channels.analyse(networks)) },
+            "network-failed" to {
+                Details(NetworkDetails("192.168.1.12", 24, "192.168.1.1", emptyList(), false, null, "wlan0", 1500), live, Lookup(loading = false, pinged = true)) {}
+            },
             "network" to {
-                Details(NetworkDetails("192.168.1.12", 24, "192.168.1.1", listOf("192.168.1.1", "8.8.8.8"), false, null, "wlan0", 1500), live)
+                Details(NetworkDetails("192.168.1.12", 24, "192.168.1.1", listOf("192.168.1.1", "8.8.8.8"), false, null, "wlan0", 1500), live, Lookup(provider, false, 24, 3, true)) {}
             },
         )
         var index by mutableIntStateOf(0)

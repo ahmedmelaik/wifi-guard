@@ -64,6 +64,8 @@ fun WifiGuardApp(viewModel: MainViewModel) {
     val context = LocalContext.current
     var tab by rememberSaveable { mutableStateOf(Tab.HOME) }
     var tool by rememberSaveable { mutableStateOf<Tool?>(null) }
+    // Kept here, so closing a page returns to the same place on Home.
+    val homeScroll = rememberScrollState()
     var privacy by rememberSaveable { mutableStateOf(false) }
     var waiting by remember { mutableStateOf<Device?>(null) }
     // Counts returns to the app, because permissions change in Android's settings.
@@ -158,6 +160,7 @@ fun WifiGuardApp(viewModel: MainViewModel) {
                     onPrivacy = { privacy = true },
                     onWebsite = context::openWebsite,
                     modifier = modifier,
+                    scroll = homeScroll,
                 )
                 Tab.DEVICES -> DevicesScreen(
                     state,

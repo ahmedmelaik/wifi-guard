@@ -4,7 +4,7 @@ An Android app that shows how many devices are connected to your Wi-Fi and lists
 
 - **Count and list:** name, type and IP address of each device, found by scanning the network the phone is on.
 - **Block:** cuts a device off with one tap, through your router's own block list. You sign in to the router once.
-- **Tools:** data by app, signal strength, speed test, security check, channels, network details, and the phone's battery and memory.
+- **Tools:** data by app, signal strength, speed test, security check, channels, network details (provider, external IP, ping, interface), and the phone's battery and memory.
 
 Android 8.0 or later. No account and no ads. Made by [MKTaps](https://mktaps.com).
 
@@ -31,6 +31,7 @@ These were written from public documentation and tested against stand-in routers
 - **Location (optional):** Android needs it to show the Wi-Fi name and nearby networks. The app does not read or send your position.
 - **Usage access (optional):** for data by app. The numbers stay on the phone.
 - **Speed test:** runs only when you start it, against `speed.cloudflare.com`, and uses up to about 85 MB.
+- **Network details:** opening this page asks `ipwho.is` for the internet provider and pings `8.8.8.8`. Both see your internet address.
 
 Nothing else leaves your network. The full privacy policy is in the app, at the bottom of Home.
 

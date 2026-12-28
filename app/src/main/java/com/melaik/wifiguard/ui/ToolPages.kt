@@ -25,6 +25,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -43,12 +44,15 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.lifecycleScope
 import com.melaik.wifiguard.MainViewModel
 import com.melaik.wifiguard.R
 import com.melaik.wifiguard.WifiConnection
@@ -57,10 +61,14 @@ import com.melaik.wifiguard.info.BandReport
 import com.melaik.wifiguard.info.Channels
 import com.melaik.wifiguard.info.LiveLink
 import com.melaik.wifiguard.info.NetworkDetails
+import com.melaik.wifiguard.info.Provider
 import com.melaik.wifiguard.info.Security
 import com.melaik.wifiguard.info.SpeedResult
+import com.melaik.wifiguard.info.flag
 import java.util.Locale
+import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 @Composable
 fun ToolPage(
@@ -115,7 +123,7 @@ fun ToolPage(
         } else {
             Ask(R.string.location_off, R.string.open_settings, permissions.openLocationSettings)
         }
-        Tool.DETAILS -> if (wifi == null) Text(stringResource(R.string.no_wifi_body)) else Details(wifi.details, live)
+        Tool.DETAILS -> if (wifi == null) Text(stringResource(R.string.no_wifi_body)) else DetailsPage(viewModel, wifi, live)
     }
 }
 
@@ -308,16 +316,96 @@ internal fun ChannelList(reports: List<BandReport>) {
     }
 }
 
+/** What the details page looks up while it is open. */
+internal data class Lookup(
+    val provider: Provider? = null,
+    val loading: Boolean = true,
+    val internetMs: Int? = null,
+    val routerMs: Int? = null,
+    val pinged: Boolean = false,
+)
+
+private const val PING_TARGET = "8.8.8.8"
+
 @Composable
-internal fun Details(details: NetworkDetails, live: LiveLink) = Card {
-    details.ip?.let { Detail(R.string.detail_ip, it, latin = true) }
-    details.prefixLength?.let { Detail(R.string.detail_prefix, "/$it", latin = true) }
-    details.gateway?.let { Detail(R.string.detail_router, it, latin = true) }
-    if (details.dns.isNotEmpty()) Detail(R.string.detail_dns, details.dns.joinToString("\n"), latin = true)
-    live.linkMbps?.let { Detail(R.string.detail_link, "$it Mbps", latin = true) }
-    live.frequency?.let { frequency ->
-        Detail(R.string.detail_frequency, "$frequency MHz", latin = true)
-        Channels.channel(frequency)?.let { Detail(R.string.detail_channel, "$it") }
+private fun DetailsPage(viewModel: MainViewModel, wifi: WifiConnection, live: LiveLink) {
+    var lookup by remember(wifi.network) { mutableStateOf(Lookup()) }
+    var attempt by remember { mutableIntStateOf(0) }
+    LaunchedEffect(wifi.network, attempt) {
+        lookup = lookup.copy(loading = true)
+        val provider = viewModel.provider(wifi)
+        lookup = lookup.copy(provider = provider, loading = false)
     }
-    details.mtu?.let { Detail(R.string.detail_mtu, "$it") }
+    LifecycleResumeEffect(wifi.network) {
+        val job = lifecycleScope.launch {
+            while (true) {
+                val internet = async { viewModel.ping(wifi, PING_TARGET) }
+                val router = async { wifi.target.gatewayIp?.let { viewModel.ping(wifi, it) } }
+                val internetMs = internet.await()
+                val routerMs = router.await()
+                lookup = lookup.copy(internetMs = internetMs, routerMs = routerMs, pinged = true)
+                delay(3_000)
+            }
+        }
+        onPauseOrDispose { job.cancel() }
+    }
+    Details(wifi.details, live, lookup) { attempt++ }
+}
+
+@Composable
+internal fun Details(details: NetworkDetails, live: LiveLink, lookup: Lookup, onRetry: () -> Unit) {
+    SectionTitle(stringResource(R.string.provider_title))
+    Card {
+        val provider = lookup.provider
+        when {
+            provider != null -> ProviderRows(provider)
+            lookup.loading -> Text(stringResource(R.string.provider_loading), color = MaterialTheme.colorScheme.onSurfaceVariant)
+            else -> {
+                Text(stringResource(R.string.provider_failed), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                TextButton(onRetry) { Text(stringResource(R.string.try_again)) }
+            }
+        }
+    }
+
+    SectionTitle(stringResource(R.string.ping_title))
+    Card {
+        Detail(R.string.ping_internet, pingText(lookup.internetMs, lookup.pinged))
+        if (details.gateway != null) Detail(R.string.detail_router, pingText(lookup.routerMs, lookup.pinged))
+    }
+
+    SectionTitle(stringResource(R.string.config_title))
+    Card {
+        details.interfaceName?.let { Detail(R.string.detail_interface, it, latin = true) }
+        details.ip?.let { Detail(R.string.detail_internal_ip, it, latin = true) }
+        details.prefixLength?.let { Detail(R.string.detail_prefix, "/$it", latin = true) }
+        details.gateway?.let { Detail(R.string.detail_router, it, latin = true) }
+        if (details.dns.isNotEmpty()) Detail(R.string.detail_dns, details.dns.joinToString("\n"), latin = true)
+        live.linkMbps?.let { Detail(R.string.detail_link, "$it Mbps", latin = true) }
+        live.frequency?.let { frequency ->
+            Detail(R.string.detail_frequency, "$frequency MHz", latin = true)
+            Channels.channel(frequency)?.let { Detail(R.string.detail_channel, "$it") }
+        }
+        details.mtu?.let { Detail(R.string.detail_mtu, "$it") }
+    }
+}
+
+@Composable
+private fun ProviderRows(provider: Provider) {
+    provider.name?.let { Detail(R.string.provider_name, it, latin = true) }
+    provider.asn?.let { Detail(R.string.provider_asn, "AS$it", latin = true) }
+    provider.countryCode?.let {
+        val language = LocalConfiguration.current.locales[0]
+        Detail(R.string.provider_country, "${flag(it)} ${Locale("", it).getDisplayCountry(language)}")
+    }
+    provider.region?.let { Detail(R.string.provider_region, it, latin = true) }
+    provider.city?.let { Detail(R.string.provider_city, it, latin = true) }
+    Detail(R.string.external_ip, provider.ip, latin = true)
+    provider.ipv6?.let { Detail(R.string.external_ipv6, it, latin = true) }
+}
+
+@Composable
+private fun pingText(ms: Int?, done: Boolean): String = when {
+    ms != null -> "\u2066$ms ms\u2069"
+    done -> stringResource(R.string.ping_none)
+    else -> "…"
 }

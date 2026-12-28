@@ -2,6 +2,7 @@ package com.melaik.wifiguard.ui
 
 import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -67,9 +68,10 @@ fun HomeScreen(
     onPrivacy: () -> Unit,
     onWebsite: () -> Unit,
     modifier: Modifier = Modifier,
+    scroll: ScrollState = rememberScrollState(),
 ) {
     Column(
-        modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(top = 16.dp, bottom = 24.dp),
+        modifier.fillMaxSize().verticalScroll(scroll).padding(horizontal = 16.dp).padding(top = 16.dp, bottom = 24.dp),
     ) {
         Card {
             if (connected) {

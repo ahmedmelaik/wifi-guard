@@ -15,6 +15,7 @@ internal object Pinger {
     private const val ROUNDS = 5
     private const val ROUND_MS = 3_000L
     private const val ECHO_REPLY = 0
+    private const val TIME_LIMIT_MS = 2_000
 
     fun ping(network: Network, ips: List<String>, onReply: (String) -> Unit) {
         try {
@@ -62,6 +63,30 @@ internal object Pinger {
         } catch (e: ErrnoException) {
             throw IOException(e)
         }
+    }
+
+    /** Milliseconds until [ip] answers one ping, or null when it does not. */
+    fun time(network: Network, ip: String): Int? = try {
+        val fd = Os.socket(OsConstants.AF_INET, OsConstants.SOCK_DGRAM, OsConstants.IPPROTO_ICMP)
+        try {
+            network.bindSocket(fd)
+            val poll = StructPollfd().apply {
+                this.fd = fd
+                events = OsConstants.POLLIN.toShort()
+            }
+            val start = System.nanoTime()
+            Os.sendto(fd, echoRequest(0), 0, InetAddress.getByName(ip), 0)
+            val answered = Os.poll(arrayOf(poll), TIME_LIMIT_MS) > 0
+            val ms = ((System.nanoTime() - start) / 1_000_000L).toInt()
+            val reply = ByteBuffer.allocate(256)
+            ms.takeIf { answered && Os.recvfrom(fd, reply, 0, InetSocketAddress(0)) > 0 && reply.get(0).toInt() == ECHO_REPLY }
+        } finally {
+            Os.close(fd)
+        }
+    } catch (_: ErrnoException) {
+        null
+    } catch (_: IOException) {
+        null
     }
 
     private fun echoRequest(sequence: Int): ByteBuffer {
