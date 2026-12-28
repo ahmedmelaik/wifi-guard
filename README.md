@@ -3,9 +3,34 @@
 An Android app that shows how many devices are connected to your Wi-Fi and lists them. English and Arabic, light and dark.
 
 - **Count and list:** name, type and IP address of each device, found by scanning the network the phone is on.
-- **Block:** opens your router's settings page with steps for blocking a device. Only the router can cut a device off.
+- **Block:** cuts a device off with one tap, through your router's own block list. You sign in to the router once.
+- **Tools:** data by app, signal strength, speed test, security check, channels, network details, and the phone's battery and memory.
 
-Android 8.0 or later. No location permission and no account; nothing leaves your network.
+Android 8.0 or later. No account and no ads.
+
+## Blocking
+
+Only the router can cut a device off, so the app signs in to it with your router password and edits its block list. The password is kept encrypted on the phone and is sent only to your router. After each change the app reads the list back to confirm it.
+
+| Router | How |
+| --- | --- |
+| ZTE 5G routers and hotspots (MU5120, MU5250, G5) | `/ubus/` |
+| Older ZTE hotspots | `goform` |
+| Huawei 4G and 5G routers | `/api/` |
+| Xiaomi and Redmi | `/cgi-bin/luci/` |
+| ASUS | `appGet.cgi` |
+| Netgear | SOAP |
+| OpenWrt | `/ubus` |
+
+These were written from public documentation and tested against stand-in routers, not against every real model. For any other router the app opens its settings page and lists the steps.
+
+## Permissions and data
+
+- **Location (optional):** Android needs it to show the Wi-Fi name and nearby networks. The app does not read or send your position.
+- **Usage access (optional):** for data by app. The numbers stay on the phone.
+- **Speed test:** runs only when you start it, against `speed.cloudflare.com`, and uses up to about 85 MB.
+
+Nothing else leaves your network.
 
 ## How devices are found
 

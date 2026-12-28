@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Runs on the emulator: a real scan of its network, then the sample screens in three looks.
+# Runs on the emulator: real use of the release build, then the sample screens in three looks.
 set -euo pipefail
 mkdir -p screens
 
@@ -10,21 +10,18 @@ keytool -genkeypair -keystore test.jks -storepass android -alias test -keyalg RS
   app/build/outputs/apk/release/app-release-unsigned.apk
 adb install -r release-test.apk
 
+sudo python3 .github/fake_router.py 80 > screens/router.txt 2>&1 &
 adb logcat -c
-adb shell am start -W -n com.melaik.wifiguard/.MainActivity
-sleep 4
-adb exec-out screencap -p > screens/live-scanning.png
-sleep 50
-adb exec-out screencap -p > screens/live-done.png
-adb shell uiautomator dump /sdcard/ui.xml && adb pull /sdcard/ui.xml screens/live.xml
-adb shell ip -4 addr > screens/network.txt
-adb logcat -d -b crash > screens/crash.txt
+# The emulator reaches this machine at its router's address, so the stand-in is its router.
+OK=1
+python3 .github/drive.py | tee screens/drive.txt || OK=0
+adb logcat -d -b crash | tee screens/crash.txt
 adb logcat -d -s WifiGuard:I | tee screens/scan-log.txt
-# The emulator's network always has these addresses, and its router answers ping.
-grep -q 'text="10.0.2.3"' screens/live.xml
-grep -q 'text="10.0.2.15"' screens/live.xml
+tail -40 screens/router.txt
+[ "$OK" = 1 ]
+grep -q 'zwrt_wlan.set ok denied: .*02:00:00:00:00:15' screens/router.txt
+# Its router answers ping. More than four devices would mean empty addresses are counted.
 grep -Eq 'ping=[1-9]' screens/scan-log.txt
-# Two hosts, the router and the phone. More would mean empty addresses are counted.
 grep -q 'devices=4 ' screens/scan-log.txt
 
 adb uninstall com.melaik.wifiguard

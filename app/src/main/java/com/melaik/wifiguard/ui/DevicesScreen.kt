@@ -27,6 +27,7 @@ import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -34,7 +35,6 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -47,9 +47,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -60,28 +62,32 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.melaik.wifiguard.R
 import com.melaik.wifiguard.UiState
+import com.melaik.wifiguard.router.BlockedDevice
+import com.melaik.wifiguard.router.RouterState
 import com.melaik.wifiguard.scan.Device
 import com.melaik.wifiguard.scan.DeviceKind
 
+/** What the device list can ask for. Kept together, so previews and tests can leave it out. */
+class DeviceActions(
+    val scanAgain: () -> Unit = {},
+    val openWifiSettings: () -> Unit = {},
+    val openRouter: (String) -> Unit = {},
+    val block: (Device) -> Unit = {},
+    val unblock: (BlockedDevice) -> Unit = {},
+)
+
 @Composable
-fun WifiGuardScreen(
-    state: UiState,
-    onScanAgain: () -> Unit,
-    onOpenWifiSettings: () -> Unit,
-    onOpenRouter: (String) -> Unit,
-) {
-    Scaffold { insets ->
-        Box(Modifier.fillMaxSize().padding(insets), contentAlignment = Alignment.TopCenter) {
-            when (state) {
-                UiState.NoWifi -> NoWifi(onOpenWifiSettings)
-                is UiState.Devices -> DeviceList(state, onScanAgain, onOpenRouter)
-            }
+fun DevicesScreen(state: UiState, router: RouterState, actions: DeviceActions, modifier: Modifier = Modifier) {
+    Box(modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+        when (state) {
+            UiState.NoWifi -> NoWifi(actions.openWifiSettings)
+            is UiState.Devices -> DeviceList(state, router, actions)
         }
     }
 }
 
 @Composable
-private fun NoWifi(onOpenWifiSettings: () -> Unit) {
+internal fun NoWifi(onOpenWifiSettings: () -> Unit) {
     Column(
         Modifier.fillMaxSize().padding(32.dp),
         verticalArrangement = Arrangement.Center,
@@ -102,24 +108,28 @@ private fun NoWifi(onOpenWifiSettings: () -> Unit) {
 }
 
 @Composable
-private fun DeviceList(state: UiState.Devices, onScanAgain: () -> Unit, onOpenRouter: (String) -> Unit) {
+private fun DeviceList(state: UiState.Devices, router: RouterState, actions: DeviceActions) {
     var openIp by rememberSaveable { mutableStateOf<String?>(null) }
 
     LazyColumn(Modifier.fillMaxSize().widthIn(max = 640.dp).padding(horizontal = 16.dp)) {
-        item(key = "summary") { Summary(state, onScanAgain) }
+        item(key = "summary") { Summary(state, actions.scanAgain) }
         items(state.devices, key = { it.ip }) { device ->
-            DeviceRow(device, Modifier.animateItem()) { openIp = device.ip }
+            DeviceRow(device, router, actions.block, Modifier.animateItem()) { openIp = device.ip }
         }
         if (!state.scanning && state.devices.none { !it.isRouter && !it.isThisPhone }) {
             item(key = "hint") {
                 NobodyFound(state)
             }
         }
+        if (router.blocked.isNotEmpty()) {
+            item(key = "blocked") { SectionTitle(stringResource(R.string.blocked_devices)) }
+            items(router.blocked, key = { "blocked ${it.mac}" }) { BlockedRow(it, it.mac in router.busy, actions.unblock) }
+        }
         item(key = "end") { Spacer(Modifier.height(24.dp)) }
     }
 
     state.devices.firstOrNull { it.ip == openIp }?.let { device ->
-        DeviceSheet(device, state.routerIp, onOpenRouter) { openIp = null }
+        DeviceSheet(device, state.routerIp, actions.openRouter, { actions.block(device) }) { openIp = null }
     }
 }
 
@@ -176,7 +186,13 @@ private fun Summary(state: UiState.Devices, onScanAgain: () -> Unit) {
 }
 
 @Composable
-private fun DeviceRow(device: Device, modifier: Modifier = Modifier, onClick: () -> Unit) {
+private fun DeviceRow(
+    device: Device,
+    router: RouterState,
+    onBlock: (Device) -> Unit,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit,
+) {
     Row(
         modifier
             .fillMaxWidth()
@@ -192,33 +208,70 @@ private fun DeviceRow(device: Device, modifier: Modifier = Modifier, onClick: ()
         Column(Modifier.weight(1f)) {
             Text(title(device), fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(
-                subtitle(device),
+                // An isolate keeps the address in one piece inside Arabic text.
+                "${subtitle(device)} · \u2068${device.ip}\u2069",
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
-        Text(
-            device.ip,
-            style = MaterialTheme.typography.bodySmall.copy(textDirection = TextDirection.Ltr, fontFeatureSettings = "tnum"),
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
+        if (router.address != null && !device.isRouter && !device.isThisPhone) {
+            BusyButton(stringResource(R.string.block_short), device.ip in router.busy, MaterialTheme.colorScheme.error) { onBlock(device) }
+        }
     }
 }
 
 @Composable
-private fun KindIcon(kind: DeviceKind) {
+internal fun BlockedRow(device: BlockedDevice, busy: Boolean, onUnblock: (BlockedDevice) -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().padding(vertical = 4.dp).clip(RoundedCornerShape(16.dp))
+            .background(MaterialTheme.colorScheme.surfaceContainerLowest).padding(14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(device.name ?: device.mac, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (device.name != null) {
+                Text(device.mac, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+        BusyButton(stringResource(R.string.unblock), busy, MaterialTheme.colorScheme.primary) { onUnblock(device) }
+    }
+}
+
+@Composable
+private fun BusyButton(text: String, busy: Boolean, color: Color, onClick: () -> Unit) {
+    val working = stringResource(R.string.blocking)
+    TextButton(onClick, enabled = !busy, colors = ButtonDefaults.textButtonColors(contentColor = color)) {
+        if (busy) {
+            CircularProgressIndicator(Modifier.size(20.dp).semantics { contentDescription = working }, strokeWidth = 2.dp)
+        } else {
+            Text(text, fontWeight = FontWeight.SemiBold)
+        }
+    }
+}
+
+@Composable
+private fun KindIcon(kind: DeviceKind) = RoundIcon(kind.icon)
+
+@Composable
+internal fun RoundIcon(@DrawableRes icon: Int) {
     Box(
         Modifier.size(44.dp).background(MaterialTheme.colorScheme.primaryContainer, CircleShape),
         contentAlignment = Alignment.Center,
     ) {
-        Icon(painterResource(kind.icon), null, tint = MaterialTheme.colorScheme.onPrimaryContainer)
+        Icon(painterResource(icon), null, tint = MaterialTheme.colorScheme.onPrimaryContainer)
     }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun DeviceSheet(device: Device, routerIp: String?, onOpenRouter: (String) -> Unit, onClose: () -> Unit) {
-    var blocking by remember(device.ip) { mutableStateOf(false) }
+private fun DeviceSheet(
+    device: Device,
+    routerIp: String?,
+    onOpenRouter: (String) -> Unit,
+    onBlock: () -> Unit,
+    onClose: () -> Unit,
+) {
+    var manual by remember(device.ip) { mutableStateOf(false) }
     ModalBottomSheet(onClose, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
         Column(
             Modifier
@@ -228,8 +281,8 @@ private fun DeviceSheet(device: Device, routerIp: String?, onOpenRouter: (String
                 .padding(bottom = 24.dp)
                 .navigationBarsPadding(),
         ) {
-            if (blocking && routerIp != null) {
-                BlockSteps(device, { onOpenRouter(routerIp) }) { blocking = false }
+            if (manual && routerIp != null) {
+                BlockSteps(device, { onOpenRouter(routerIp) }) { manual = false }
             } else {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     KindIcon(device.kind)
@@ -248,11 +301,17 @@ private fun DeviceSheet(device: Device, routerIp: String?, onOpenRouter: (String
                     device.isRouter -> OutlinedButton({ onOpenRouter(routerIp) }, Modifier.fillMaxWidth()) {
                         Text(stringResource(R.string.open_router))
                     }
-                    else -> Button(
-                        { blocking = true },
-                        Modifier.fillMaxWidth(),
-                        colors = ButtonDefaults.buttonColors(MaterialTheme.colorScheme.error, MaterialTheme.colorScheme.onError),
-                    ) { Text(stringResource(R.string.block)) }
+                    else -> {
+                        Button(
+                            {
+                                onBlock()
+                                onClose()
+                            },
+                            Modifier.fillMaxWidth(),
+                            colors = ButtonDefaults.buttonColors(MaterialTheme.colorScheme.error, MaterialTheme.colorScheme.onError),
+                        ) { Text(stringResource(R.string.block)) }
+                        TextButton({ manual = true }, Modifier.fillMaxWidth()) { Text(stringResource(R.string.manual_steps)) }
+                    }
                 }
             }
         }
@@ -289,7 +348,7 @@ private fun BlockSteps(device: Device, onOpenRouter: () -> Unit, onBack: () -> U
 }
 
 @Composable
-private fun Detail(@StringRes label: Int, value: String, latin: Boolean = false) {
+internal fun Detail(@StringRes label: Int, value: String, latin: Boolean = false) {
     Row(Modifier.fillMaxWidth().padding(vertical = 12.dp)) {
         Text(stringResource(label), Modifier.weight(1f), color = MaterialTheme.colorScheme.onSurfaceVariant)
         Spacer(Modifier.width(16.dp))

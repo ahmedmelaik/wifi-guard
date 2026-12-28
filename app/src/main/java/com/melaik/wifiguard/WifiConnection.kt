@@ -8,6 +8,8 @@ import android.net.NetworkCapabilities
 import android.net.NetworkRequest
 import android.os.Build
 import android.provider.Settings
+import com.melaik.wifiguard.info.NetworkDetails
+import com.melaik.wifiguard.info.toDetails
 import com.melaik.wifiguard.scan.ScanTarget
 import com.melaik.wifiguard.scan.SocketProvider
 import java.net.DatagramSocket
@@ -20,7 +22,7 @@ import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
 
 /** The Wi-Fi network the phone is on. Equal while the address on that network stays the same. */
-data class WifiConnection(val network: Network, val target: ScanTarget) {
+data class WifiConnection(val network: Network, val target: ScanTarget, val details: NetworkDetails) {
 
     val sockets: SocketProvider
         get() = object : SocketProvider {
@@ -52,7 +54,7 @@ fun wifiConnections(context: Context): Flow<WifiConnection?> = callbackFlow {
         override fun onLinkPropertiesChanged(network: Network, properties: LinkProperties) {
             val target = properties.toScanTarget(ownName) ?: return
             current = network
-            trySend(WifiConnection(network, target))
+            trySend(WifiConnection(network, target, properties.toDetails(target.ownIp, target.prefixLength, target.gatewayIp)))
         }
 
         override fun onLost(network: Network) {
