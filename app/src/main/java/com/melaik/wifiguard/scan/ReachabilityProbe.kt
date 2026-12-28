@@ -26,7 +26,6 @@ internal enum class Reach {
  */
 internal object ReachabilityProbe {
     const val SWEEP_TIMEOUT_MS = 5_000
-    const val LAST_TIMEOUT_MS = 9_000
 
     fun check(socket: Socket, ip: String, port: Int, timeoutMs: Int): Reach = try {
         socket.use { it.connect(InetSocketAddress(ip, port), timeoutMs) }
