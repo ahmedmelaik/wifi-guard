@@ -1,0 +1,290 @@
+package com.melaik.wifiguard.scan
+
+import java.io.IOException
+import java.net.DatagramPacket
+import java.net.DatagramSocket
+import java.net.InetAddress
+import java.net.InetSocketAddress
+import java.net.Socket
+import java.net.SocketTimeoutException
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicInteger
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.channels.SendChannel
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.buffer
+import kotlinx.coroutines.flow.channelFlow
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.launch
+
+/** Creates sockets that are tied to the Wi-Fi network, even when a VPN or mobile data is on. */
+interface SocketProvider {
+    fun tcp(): Socket
+    fun udp(): DatagramSocket
+}
+
+/** Finds the devices on the local network and reports them as they turn up. */
+class NetworkScanner(private val sockets: SocketProvider) {
+
+    fun scan(target: ScanTarget): Flow<ScanProgress> = channelFlow {
+        Run(target, channel).execute()
+    }.buffer(Channel.CONFLATED).flowOn(Dispatchers.IO)
+
+    private inner class Run(private val target: ScanTarget, private val out: SendChannel<ScanProgress>) {
+        private val clues = ConcurrentHashMap<String, Clues>()
+        private val present = ConcurrentHashMap.newKeySet<String>()
+        private val hosts = Ipv4.hosts(target.ownIp, target.prefixLength).filter { it != target.ownIp }
+        private val hostSet = hosts.toSet()
+        private val checked = AtomicInteger()
+        @OptIn(ExperimentalCoroutinesApi::class)
+        private val sweepPool = Dispatchers.IO.limitedParallelism(SWEEP_THREADS)
+
+        suspend fun execute() {
+            coroutineScope { discover(this) }
+            publish(finished = true)
+        }
+
+        private suspend fun discover(scope: CoroutineScope) {
+            present += target.ownIp
+            target.gatewayIp?.let { present += it }
+            publish(finished = false)
+
+            // Names arrive while the sweep runs; a device that announces itself is present.
+            scope.launch { scope.listenMdns() }
+            scope.launch { scope.listenSsdp() }
+            target.gatewayIp?.let { scope.launch { identify(it) } }
+
+            val sweep = coroutineScope {
+                hosts.map { ip ->
+                    async(sweepPool) {
+                        ensureActive()
+                        val reach = probe(ip, SWEEP_PORT, ReachabilityProbe.SWEEP_TIMEOUT_MS)
+                        checked.incrementAndGet()
+                        if (reach == Reach.ANSWERED) found(ip, scope) else publish(finished = false)
+                        ip to reach
+                    }
+                }.awaitAll()
+            }
+
+            if (ReachabilityProbe.silenceIsMeaningful(sweep.count { it.second == Reach.ABSENT }, hosts.size)) {
+                // One more try, so a single lost packet does not turn into a device that is not there.
+                coroutineScope {
+                    sweep.filter { it.second == Reach.SILENT && it.first !in present }.forEach { (ip, _) ->
+                        launch(sweepPool) {
+                            val again = probe(ip, CONFIRM_PORT, ReachabilityProbe.SWEEP_TIMEOUT_MS)
+                            if (again == Reach.ANSWERED || again == Reach.SILENT) found(ip, scope)
+                        }
+                    }
+                }
+            }
+        }
+
+        private val identified = ConcurrentHashMap.newKeySet<String>()
+
+        private fun found(ip: String, scope: CoroutineScope) {
+            if (present.add(ip)) scope.launch { identify(ip) }
+            publish(finished = false)
+        }
+
+        private fun learn(ip: String, change: (Clues) -> Clues) {
+            clues.compute(ip) { _, old -> change(old ?: Clues()) }
+        }
+
+        private fun publish(finished: Boolean) {
+            val devices = present.map { ip ->
+                val device = (clues[ip] ?: Clues()).toDevice(ip)
+                when (ip) {
+                    target.ownIp -> device.copy(name = target.ownName, kind = DeviceKind.PHONE, isThisPhone = true)
+                    target.gatewayIp -> device.copy(kind = DeviceKind.ROUTER, isRouter = true)
+                    else -> device
+                }
+            }.sortedWith(
+                compareByDescending<Device> { it.isRouter }.thenByDescending { it.isThisPhone }.thenBy { Ipv4.sortKey(it.ip) },
+            )
+            out.trySend(ScanProgress(devices, checked.get(), hosts.size, finished))
+        }
+
+        private fun probe(ip: String, port: Int, timeoutMs: Int): Reach = try {
+            ReachabilityProbe.check(sockets.tcp(), ip, port, timeoutMs)
+        } catch (_: IOException) {
+            Reach.UNKNOWN
+        }
+
+        private fun isPortOpen(ip: String, port: Int): Boolean = try {
+            sockets.tcp().use {
+                it.connect(InetSocketAddress(ip, port), HINT_TIMEOUT_MS)
+                true
+            }
+        } catch (_: IOException) {
+            false
+        }
+
+        private suspend fun identify(ip: String) {
+            if (!identified.add(ip)) return
+            coroutineScope {
+                target.gatewayIp?.let { gateway ->
+                    launch {
+                        val names = reverseLookup(gateway, DNS_PORT, ip, recursive = true)
+                        names?.let { name -> learn(ip) { it.copy(hostName = name) } }
+                    }
+                }
+                launch {
+                    val name = reverseLookup(ip, MDNS_PORT, ip, recursive = false)
+                    // The device's own answer beats the router's, which can be an old lease.
+                    name?.let { own -> learn(ip) { it.copy(hostName = own) } }
+                }
+                launch {
+                    ask(ip, NetBios.PORT, NetBios.query()) { data, size -> NetBios.parse(data, size) }
+                        ?.let { info -> learn(ip) { it.copy(netBios = info) } }
+                }
+                launch {
+                    val open = Clues.HINT_PORTS.map { port -> async { port.takeIf { isPortOpen(ip, it) } } }.awaitAll().filterNotNull()
+                    learn(ip) { it.copy(openPorts = open.toSet()) }
+                }
+            }
+            publish(finished = false)
+        }
+
+        private fun reverseLookup(server: String, port: Int, ip: String, recursive: Boolean): String? {
+            val reverse = DnsMessage.reverseName(ip)
+            return ask(server, port, DnsMessage.query(listOf(reverse), DnsMessage.PTR, id = 0x5747, recursive = recursive)) { data, size ->
+                DnsMessage.parse(data, size)
+                    .firstOrNull { it.type == DnsMessage.PTR && it.name.equals(reverse, ignoreCase = true) }
+                    ?.text?.firstOrNull()
+            }
+        }
+
+        private fun <T> ask(ip: String, port: Int, query: ByteArray, read: (ByteArray, Int) -> T?): T? = try {
+            sockets.udp().use { socket ->
+                socket.soTimeout = ASK_TIMEOUT_MS
+                val address = InetAddress.getByName(ip)
+                val buffer = ByteArray(4096)
+                repeat(2) {
+                    socket.send(DatagramPacket(query, query.size, address, port))
+                    val packet = DatagramPacket(buffer, buffer.size)
+                    try {
+                        socket.receive(packet)
+                        if (packet.address == address) return read(buffer, packet.length)
+                    } catch (_: SocketTimeoutException) {
+                        // Ask once more.
+                    }
+                }
+                null
+            }
+        } catch (_: IOException) {
+            null
+        }
+
+        private fun multicast(group: String, port: Int, queries: List<ByteArray>, onReply: (String, ByteArray, Int) -> Unit) {
+            try {
+                sockets.udp().use { socket ->
+                    val address = InetAddress.getByName(group)
+                    val buffer = ByteArray(9000)
+                    repeat(LISTEN_ROUNDS) {
+                        queries.forEach { q -> socket.send(DatagramPacket(q, q.size, address, port)) }
+                        val end = System.nanoTime() + LISTEN_ROUND_MS * 1_000_000L
+                        while (true) {
+                            val left = (end - System.nanoTime()) / 1_000_000L
+                            if (left <= 0) break
+                            socket.soTimeout = left.toInt().coerceAtLeast(1)
+                            val packet = DatagramPacket(buffer, buffer.size)
+                            try {
+                                socket.receive(packet)
+                            } catch (_: SocketTimeoutException) {
+                                break
+                            }
+                            val sender = packet.address.hostAddress
+                            if (sender != null && sender in hostSet) onReply(sender, buffer, packet.length)
+                        }
+                    }
+                }
+            } catch (_: IOException) {
+                // Multicast is blocked on some networks. The sweep still finds the devices.
+            }
+        }
+
+        private fun CoroutineScope.listenMdns() {
+            val queries = MDNS_SERVICES.chunked(5).map { DnsMessage.query(it.map { s -> "$s.local" }, DnsMessage.PTR) }
+            multicast(MDNS_GROUP, MDNS_PORT, queries) { sender, data, size ->
+                val records = DnsMessage.parse(data, size)
+                learn(sender) { it.withMdns(records) }
+                found(sender, this)
+            }
+        }
+
+        private fun CoroutineScope.listenSsdp() {
+            val seen = mutableSetOf<String>()
+            multicast(Ssdp.GROUP, Ssdp.PORT, listOf(Ssdp.search)) { sender, data, size ->
+                found(sender, this)
+                val location = Ssdp.location(String(data, 0, size))
+                if (location != null && seen.add(location) && seen.size <= MAX_DESCRIPTIONS) {
+                    launch {
+                        val info = try {
+                            Ssdp.fetch(location, sender, sockets.tcp())
+                        } catch (_: IOException) {
+                            null
+                        }
+                        if (info != null) {
+                            learn(sender) { if (it.upnp == null) it.copy(upnp = info) else it }
+                            publish(finished = false)
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    internal companion object {
+        const val SWEEP_THREADS = 100
+        const val SWEEP_PORT = 80
+        const val CONFIRM_PORT = 443
+        const val HINT_TIMEOUT_MS = 1_000
+        const val ASK_TIMEOUT_MS = 1_200
+        const val LISTEN_ROUNDS = 3
+        const val LISTEN_ROUND_MS = 1_500L
+        const val MAX_DESCRIPTIONS = 60
+        const val DNS_PORT = 53
+        const val MDNS_PORT = 5353
+        const val MDNS_GROUP = "224.0.0.251"
+
+        /** Services whose instance name is the name the owner gave the device. */
+        private val NAMED_SERVICES = setOf("_airplay", "_companion-link", "_smb", "_ipp", "_printer", "_device-info", "_workstation")
+
+        val MDNS_SERVICES = listOf(
+            "_googlecast._tcp", "_airplay._tcp", "_raop._tcp", "_companion-link._tcp", "_androidtvremote2._tcp",
+            "_ipp._tcp", "_printer._tcp", "_pdl-datastream._tcp", "_spotify-connect._tcp", "_smb._tcp",
+            "_workstation._tcp", "_ssh._tcp", "_hap._tcp", "_device-info._tcp",
+        )
+
+        fun Clues.withMdns(records: List<DnsRecord>): Clues {
+            var result = this
+            for (record in records) {
+                when (record.type) {
+                    DnsMessage.PTR -> {
+                        val service = record.name.substringBefore('.')
+                        if (!service.startsWith("_")) continue
+                        result = result.copy(services = result.services + service)
+                        val instance = record.text.first().substringBefore("._").substringBefore(" [")
+                        if (service in NAMED_SERVICES && result.announcedName == null) result = result.copy(announcedName = instance)
+                    }
+                    DnsMessage.TXT -> {
+                        val values = record.text.filter { '=' in it }.associate { it.substringBefore('=') to it.substringAfter('=') }
+                        // Google Cast keeps the name its owner chose in "fn" and the model in "md".
+                        values["fn"]?.takeIf { it.isNotBlank() }?.let { result = result.copy(announcedName = it) }
+                        (values["md"] ?: values["model"] ?: values["ty"])?.takeIf { it.isNotBlank() && result.model == null }
+                            ?.let { result = result.copy(model = it) }
+                    }
+                    DnsMessage.SRV -> if (result.hostName == null) result = result.copy(hostName = record.text.first())
+                }
+            }
+            return result
+        }
+    }
+}

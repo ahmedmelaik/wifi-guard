@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Wifi Guard</string>
+    <string name="scan_again">Scan again</string>
+    <string name="scanning">Looking for devices…</string>
+    <string name="device_this_phone">This phone</string>
+    <string name="connected">Connected</string>
+    <string name="kind_router">Router</string>
+    <string name="kind_phone">Phone or tablet</string>
+    <string name="kind_computer">Computer</string>
+    <string name="kind_tv">TV</string>
+    <string name="kind_speaker">Speaker</string>
+    <string name="kind_printer">Printer</string>
+    <string name="kind_camera">Camera</string>
+    <string name="kind_console">Game console</string>
+    <string name="kind_smart_home">Smart home device</string>
+    <string name="kind_unknown">Unnamed device</string>
+    <string name="no_wifi_title">Not connected to Wi-Fi</string>
+    <string name="no_wifi_body">Connect this phone to your Wi-Fi to see which devices are using it.</string>
+    <string name="open_wifi_settings">Open Wi-Fi settings</string>
+    <string name="only_router_hint">No other devices answered. If you expected more, your router may keep devices apart, as guest networks do.</string>
+    <string name="detail_ip">IP address</string>
+    <string name="detail_mac">MAC address</string>
+    <string name="detail_type">Type</string>
+    <string name="detail_maker">Maker</string>
+    <string name="detail_model">Model</string>
+    <string name="block">Block this device</string>
+    <string name="block_title">Block it in your router</string>
+    <string name="block_intro">Only the router can cut a device off, so this is done on its settings page.</string>
+    <string name="block_step_1">Open the router page and sign in with its admin password. It is often printed under the router.</string>
+    <string name="block_step_2">Find the connected devices list and look for %1$s.</string>
+    <string name="block_step_3">Choose Block, or add its MAC address to the MAC filter.</string>
+    <string name="block_password_tip">If you do not know the device, change your Wi-Fi password too. A blocked device can come back with a new MAC address.</string>
+    <string name="open_router">Open router page</string>
+    <string name="no_browser">No browser found. Open %1$s on another device.</string>
+    <string name="back">Back</string>
+    <plurals name="devices_connected">
+        <item quantity="one">device connected</item>
+        <item quantity="other">devices connected</item>
+    </plurals>
+</resources>

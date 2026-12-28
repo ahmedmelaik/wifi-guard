@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">واي فاي جارد</string>
+    <string name="scan_again">فحص من جديد</string>
+    <string name="scanning">جارٍ البحث عن الأجهزة…</string>
+    <string name="device_this_phone">هذا الهاتف</string>
+    <string name="connected">متصل</string>
+    <string name="kind_router">الراوتر</string>
+    <string name="kind_phone">هاتف أو تابلت</string>
+    <string name="kind_computer">كمبيوتر</string>
+    <string name="kind_tv">تلفزيون</string>
+    <string name="kind_speaker">سماعة</string>
+    <string name="kind_printer">طابعة</string>
+    <string name="kind_camera">كاميرا</string>
+    <string name="kind_console">جهاز ألعاب</string>
+    <string name="kind_smart_home">جهاز منزل ذكي</string>
+    <string name="kind_unknown">جهاز بدون اسم</string>
+    <string name="no_wifi_title">غير متصل بشبكة واي فاي</string>
+    <string name="no_wifi_body">وصّل هذا الهاتف بشبكة الواي فاي لترى الأجهزة المتصلة بها.</string>
+    <string name="open_wifi_settings">فتح إعدادات الواي فاي</string>
+    <string name="only_router_hint">لم يرد أي جهاز آخر. إن كنت تتوقع أجهزة أكثر، فربما يعزل الراوتر الأجهزة عن بعضها كما في شبكات الضيوف.</string>
+    <string name="detail_ip">عنوان IP</string>
+    <string name="detail_mac">عنوان MAC</string>
+    <string name="detail_type">النوع</string>
+    <string name="detail_maker">الشركة المصنّعة</string>
+    <string name="detail_model">الموديل</string>
+    <string name="block">حظر هذا الجهاز</string>
+    <string name="block_title">احظره من الراوتر</string>
+    <string name="block_intro">الراوتر وحده يستطيع قطع الاتصال عن جهاز، لذلك يتم الحظر من صفحة إعداداته.</string>
+    <string name="block_step_1">افتح صفحة الراوتر وسجّل الدخول بكلمة مرور المسؤول. غالبًا تجدها مكتوبة أسفل الراوتر.</string>
+    <string name="block_step_2">افتح قائمة الأجهزة المتصلة وابحث عن %1$s.</string>
+    <string name="block_step_3">اختر حظر، أو أضف عنوان MAC الخاص به إلى فلتر MAC.</string>
+    <string name="block_password_tip">إن كنت لا تعرف الجهاز، فغيّر كلمة مرور الواي فاي أيضًا، لأن الجهاز المحظور قد يعود بعنوان MAC جديد.</string>
+    <string name="open_router">فتح صفحة الراوتر</string>
+    <string name="no_browser">لا يوجد متصفح. افتح %1$s من جهاز آخر.</string>
+    <string name="back">رجوع</string>
+    <plurals name="devices_connected">
+        <item quantity="zero">جهاز متصل</item>
+        <item quantity="one">جهاز متصل</item>
+        <item quantity="two">جهازان متصلان</item>
+        <item quantity="few">أجهزة متصلة</item>
+        <item quantity="many">جهازًا متصلًا</item>
+        <item quantity="other">جهاز متصل</item>
+    </plurals>
+</resources>
