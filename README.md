@@ -6,7 +6,7 @@ An Android app that shows how many devices are connected to your Wi-Fi and lists
 - **Block:** cuts a device off with one tap, through your router's own block list. You sign in to the router once.
 - **Tools:** data by app, signal strength, speed test, security check, channels, network details, and the phone's battery and memory.
 
-Android 8.0 or later. No account and no ads.
+Android 8.0 or later. No account and no ads. Made by [MKTaps](https://mktaps.com).
 
 ## Blocking
 
@@ -32,7 +32,7 @@ These were written from public documentation and tested against stand-in routers
 - **Usage access (optional):** for data by app. The numbers stay on the phone.
 - **Speed test:** runs only when you start it, against `speed.cloudflare.com`, and uses up to about 85 MB.
 
-Nothing else leaves your network.
+Nothing else leaves your network. The full privacy policy is in the app, at the bottom of Home.
 
 ## How devices are found
 

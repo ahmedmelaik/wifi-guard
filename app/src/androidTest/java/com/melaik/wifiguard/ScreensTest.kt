@@ -43,6 +43,7 @@ import com.melaik.wifiguard.ui.DeviceActions
 import com.melaik.wifiguard.ui.DevicesScreen
 import com.melaik.wifiguard.ui.HomeScreen
 import com.melaik.wifiguard.ui.Page
+import com.melaik.wifiguard.ui.PrivacyPage
 import com.melaik.wifiguard.ui.RouterScreen
 import com.melaik.wifiguard.ui.SecurityCheck
 import com.melaik.wifiguard.ui.Signal
@@ -121,12 +122,17 @@ class ScreensTest {
     @Test
     fun home() {
         var tool: Tool? = null
+        var privacy = false
         show {
-            HomeScreen(true, live, PhoneStatus(8, 82, 5_100_000_000, 8_000_000_000), 5, true, {}, {}, {}, { tool = it })
+            HomeScreen(true, live, PhoneStatus(8, 82, 5_100_000_000, 8_000_000_000), 5, true, {}, {}, {}, { tool = it }, { privacy = true }, {})
         }
         picture("home")
         compose.onNodeWithText(text(R.string.tool_channels)).performScrollTo().performClick()
         compose.runOnIdle { assertEquals(Tool.CHANNELS, tool) }
+        compose.onNodeWithText(text(R.string.privacy)).performScrollTo()
+        picture("about")
+        compose.onNodeWithText(text(R.string.privacy)).performClick()
+        compose.runOnIdle { assertEquals(true, privacy) }
     }
 
     @Test
@@ -153,6 +159,7 @@ class ScreensTest {
             NearbyNetwork("Home 5G", 5180, -52), NearbyNetwork("C", 5180, -70),
         )
         val pages = listOf<Pair<String, @Composable () -> Unit>>(
+            "privacy" to { PrivacyPage() },
             "traffic" to { Traffic(listOf(AppUsage("YouTube", 900_000_000, 40_000_000), AppUsage("Chrome", 210_000_000, 90_000_000)), 1) {} },
             "signal" to { Signal(live, List(45) { -52 - (it * 7) % 11 }) },
             "speed" to { Speed(SpeedResult(SpeedResult.Stage.DONE, 24, 186.4, 41.2)) {} },
@@ -163,7 +170,8 @@ class ScreensTest {
             },
         )
         var index by mutableIntStateOf(0)
-        show { Page { pages[index].second() } }
+        // The privacy page scrolls by itself.
+        show { if (index == 0) pages[0].second() else Page { pages[index].second() } }
         for (i in pages.indices) {
             compose.runOnIdle { index = i }
             picture(pages[i].first)

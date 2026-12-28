@@ -282,7 +282,7 @@ internal fun ChannelList(reports: List<BandReport>) {
     if (reports.isEmpty()) Text(stringResource(R.string.channel_none), color = MaterialTheme.colorScheme.onSurfaceVariant)
     reports.forEach { report ->
         Card(Modifier.padding(bottom = 10.dp)) {
-            Text(report.band.label, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text("\u2066${report.band.label}\u2069", color = MaterialTheme.colorScheme.onSurfaceVariant)
             val stay = report.mine == report.best
             Text(
                 stringResource(if (stay) R.string.channel_stay else R.string.channel_best, report.best),

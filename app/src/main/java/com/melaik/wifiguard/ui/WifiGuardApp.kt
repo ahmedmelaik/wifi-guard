@@ -64,6 +64,7 @@ fun WifiGuardApp(viewModel: MainViewModel) {
     val context = LocalContext.current
     var tab by rememberSaveable { mutableStateOf(Tab.HOME) }
     var tool by rememberSaveable { mutableStateOf<Tool?>(null) }
+    var privacy by rememberSaveable { mutableStateOf(false) }
     var waiting by remember { mutableStateOf<Device?>(null) }
     // Counts returns to the app, because permissions change in Android's settings.
     var visit by remember { mutableIntStateOf(0) }
@@ -102,22 +103,27 @@ fun WifiGuardApp(viewModel: MainViewModel) {
         }
     }
     LaunchedEffect(router.signedIn) { if (router.signedIn) waiting = null }
-    BackHandler(tool != null) { tool = null }
+    val back = {
+        tool = null
+        privacy = false
+    }
+    BackHandler(tool != null || privacy, back)
 
     val openTool = tool
+    val pageTitle = openTool?.title ?: R.string.privacy.takeIf { privacy }
     Scaffold(
         topBar = {
-            if (openTool != null) {
+            if (pageTitle != null) {
                 TopAppBar(
-                    title = { Text(stringResource(openTool.title)) },
+                    title = { Text(stringResource(pageTitle)) },
                     navigationIcon = {
-                        IconButton({ tool = null }) { Icon(painterResource(R.drawable.ic_back), stringResource(R.string.back)) }
+                        IconButton(back) { Icon(painterResource(R.drawable.ic_back), stringResource(R.string.back)) }
                     },
                 )
             }
         },
         bottomBar = {
-            if (openTool == null) {
+            if (pageTitle == null) {
                 NavigationBar(containerColor = MaterialTheme.colorScheme.surfaceContainerLowest) {
                     Tab.entries.forEach {
                         NavigationBarItem(
@@ -135,6 +141,8 @@ fun WifiGuardApp(viewModel: MainViewModel) {
         val modifier = Modifier.padding(insets)
         if (openTool != null) {
             ToolPage(openTool, viewModel, live, wifi, canReadNames, visit, permissions, modifier)
+        } else if (privacy) {
+            PrivacyPage(modifier)
         } else {
             when (tab) {
                 Tab.HOME -> HomeScreen(
@@ -147,6 +155,8 @@ fun WifiGuardApp(viewModel: MainViewModel) {
                     onDevices = { tab = Tab.DEVICES },
                     onWifiSettings = { context.open(Intent(Settings.ACTION_WIFI_SETTINGS)) },
                     onTool = { tool = it },
+                    onPrivacy = { privacy = true },
+                    onWebsite = context::openWebsite,
                     modifier = modifier,
                 )
                 Tab.DEVICES -> DevicesScreen(
@@ -208,10 +218,14 @@ private fun Context.open(intent: Intent) {
     }
 }
 
-private fun Context.openRouter(ip: String) {
+private fun Context.openRouter(ip: String) = openPage("http://$ip")
+
+private fun Context.openWebsite() = openPage("https://mktaps.com")
+
+private fun Context.openPage(address: String) {
     try {
-        startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("http://$ip/")))
+        startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("$address/")))
     } catch (_: ActivityNotFoundException) {
-        Toast.makeText(this, getString(R.string.no_browser, "http://$ip"), Toast.LENGTH_LONG).show()
+        Toast.makeText(this, getString(R.string.no_browser, address), Toast.LENGTH_LONG).show()
     }
 }

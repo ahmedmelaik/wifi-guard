@@ -12,8 +12,8 @@ android {
         applicationId = "com.melaik.wifiguard"
         minSdk = 26
         targetSdk = 36
-        versionCode = 3
-        versionName = "2.0"
+        versionCode = 4
+        versionName = "2.1"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
@@ -27,6 +27,7 @@ android {
     }
 
     buildFeatures.compose = true
+    buildFeatures.buildConfig = true
 }
 
 kotlin {

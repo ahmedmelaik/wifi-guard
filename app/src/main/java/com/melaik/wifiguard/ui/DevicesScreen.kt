@@ -203,19 +203,19 @@ private fun DeviceRow(
             .padding(14.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
+        val blocked = router.blockedByIp[device.ip]
         KindIcon(device.kind)
         Spacer(Modifier.width(14.dp))
         Column(Modifier.weight(1f)) {
             Text(title(device), fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(
                 // An isolate keeps the address in one piece inside Arabic text.
-                "${subtitle(device)} · \u2068${device.ip}\u2069",
+                "${if (blocked == null) subtitle(device) else stringResource(R.string.blocked_now)} · \u2068${device.ip}\u2069",
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
         if (router.address != null && !device.isRouter && !device.isThisPhone) {
-            val blocked = router.blockedByIp[device.ip]
             if (blocked == null) {
                 BusyButton(stringResource(R.string.block_short), device.ip in router.busy, MaterialTheme.colorScheme.error) { actions.block(device) }
             } else {

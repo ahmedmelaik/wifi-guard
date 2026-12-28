@@ -21,6 +21,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -36,6 +37,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.melaik.wifiguard.BuildConfig
 import com.melaik.wifiguard.R
 import com.melaik.wifiguard.info.Channels
 import com.melaik.wifiguard.info.LiveLink
@@ -62,6 +64,8 @@ fun HomeScreen(
     onDevices: () -> Unit,
     onWifiSettings: () -> Unit,
     onTool: (Tool) -> Unit,
+    onPrivacy: () -> Unit,
+    onWebsite: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     Column(
@@ -84,7 +88,7 @@ fun HomeScreen(
             Row {
                 Fact(stringResource(R.string.cpu), stringResource(R.string.cores, phone.cores))
                 Fact(stringResource(R.string.battery), "${phone.batteryPercent}%")
-                Fact(stringResource(R.string.memory), "${gigabytes(phone.usedMemory)} / ${gigabytes(phone.totalMemory)} GB")
+                Fact(stringResource(R.string.memory), "\u2066${gigabytes(phone.usedMemory)} / ${gigabytes(phone.totalMemory)} GB\u2069")
             }
         }
 
@@ -93,6 +97,19 @@ fun HomeScreen(
             Row(Modifier.height(IntrinsicSize.Min).padding(bottom = 10.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 pair.forEach { ToolCard(it, Modifier.weight(1f)) { onTool(it) } }
             }
+        }
+
+        SectionTitle(stringResource(R.string.about))
+        Card {
+            Text(stringResource(R.string.made_by), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+            Text(
+                stringResource(R.string.version, BuildConfig.VERSION_NAME),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Spacer(Modifier.height(12.dp))
+            OutlinedButton(onWebsite, Modifier.fillMaxWidth()) { Text(stringResource(R.string.website)) }
+            TextButton(onPrivacy, Modifier.fillMaxWidth()) { Text(stringResource(R.string.privacy)) }
         }
     }
 }
@@ -123,7 +140,7 @@ private fun Network(live: LiveLink, devices: Int?, canReadNames: Boolean, onAllo
         Fact(stringResource(R.string.security_label), securityText(live.security))
         Fact(
             stringResource(R.string.band_label),
-            live.frequency?.let(Channels::band)?.label ?: stringResource(R.string.unknown_value),
+            live.frequency?.let(Channels::band)?.let { "\u2066${it.label}\u2069" } ?: stringResource(R.string.unknown_value),
         )
         Fact(stringResource(R.string.signal_label), live.dbm?.let { "\u2066$it dBm\u2069" } ?: stringResource(R.string.unknown_value))
     }
@@ -184,4 +201,4 @@ private fun gigabytes(bytes: Long) = "%.1f".format(java.util.Locale.ENGLISH, byt
 internal fun size(bytes: Long): String = "\u2068${android.text.format.Formatter.formatShortFileSize(LocalContext.current, bytes)}\u2069"
 
 @Composable
-private fun rate(bytes: Long): String = "${size(bytes)}/s"
+private fun rate(bytes: Long): String = stringResource(R.string.per_second, size(bytes))
